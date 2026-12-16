@@ -16,6 +16,7 @@ ScholarDot 문서는 목적에 따라 아래 3개 그룹으로 관리합니다.
 ## Core Docs
 
 - [`ARCHITECTURE.md`](./ARCHITECTURE.md): 시스템 아키텍처, 파이프라인, API/DB 개요
+- [`ROADMAP_2026_12.md`](./ROADMAP_2026_12.md): 12월 UX 다듬기 로드맵 (읽기 모드, 복잡도 토글)
 
 ## Thesis Docs
 
