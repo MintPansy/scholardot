@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { LegalBlock, LegalDocumentConfig } from "@/app/content/legalTypes";
 import { splitBlocksIntoSections } from "@/app/content/legalSections";
 import { renderInlineBold } from "@/app/components/legal/inlineBold";
@@ -174,11 +174,23 @@ export default function LegalDocument({ config, emptyFallback }: LegalDocumentPr
 
   const [activeId, setActiveId] = useState<string | null>(tocItems[0]?.id ?? null);
   const [mobileTocOpen, setMobileTocOpen] = useState(false);
+  const docColumnRef = useRef<HTMLDivElement>(null);
 
   const scrollToSection = useCallback((id: string) => {
     const el = document.getElementById(id);
     if (!el) return;
-    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    const container = docColumnRef.current;
+    // 데스크톱: 본문 컬럼만 독립 스크롤되므로 컨테이너 내부에서만 이동
+    if (container && getComputedStyle(container).overflowY === "auto") {
+      const top =
+        el.getBoundingClientRect().top -
+        container.getBoundingClientRect().top +
+        container.scrollTop -
+        16;
+      container.scrollTo({ top, behavior: "smooth" });
+    } else {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
     setActiveId(id);
     setMobileTocOpen(false);
     if (typeof history !== "undefined") {
@@ -232,7 +244,7 @@ export default function LegalDocument({ config, emptyFallback }: LegalDocumentPr
             </aside>
           )}
 
-          <div className={styles.docColumn}>
+          <div ref={docColumnRef} className={styles.docColumn}>
             {hasBody && tocItems.length > 0 && (
               <div className={styles.mobileTocWrap}>
                 <button

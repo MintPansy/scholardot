@@ -35,13 +35,25 @@
 }
 
 @media (min-width: 1024px) {
+  /* 데스크톱: 좌측 목차 고정, 우측 본문만 독립 스크롤 */
+  .layout {
+    height: calc(100dvh - 72px - 80px);
+    min-height: 480px;
+    align-items: stretch;
+  }
+
   .tocAside {
     display: block;
-    position: sticky;
-    top: 88px;
-    max-height: calc(100vh - 120px);
+    height: 100%;
     overflow-y: auto;
     padding-bottom: 24px;
+  }
+
+  .docColumn {
+    height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 8px;
   }
 }
 
