@@ -13,6 +13,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import swyp.scholardot.common.JwtAuthFilter;
 import swyp.scholardot.document.dto.DocumentStructureAnalysisResponse;
+import swyp.scholardot.document.service.DocumentAssetService;
 import swyp.scholardot.document.service.DocumentContentSummaryService;
 import swyp.scholardot.document.service.DocumentHistoryService;
 import swyp.scholardot.document.service.DocumentPipelineService;
