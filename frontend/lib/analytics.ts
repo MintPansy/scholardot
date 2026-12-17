@@ -20,6 +20,7 @@ export type AnalyticsEvent =
   | { name: "read_open"; source: ReadEntrySource }
   | { name: "read_results_view"; documentId?: string | number }
   | { name: "content_summary_toggle"; open: boolean }
+  | { name: "analysis_summary_toggle"; open: boolean; documentId?: string | number }
   | { name: "screen_view"; screen: string }
   | { name: "page_view"; path: string; referrer?: string }
   | { name: "login"; provider?: "demo" | "kakao" }

@@ -685,11 +685,7 @@ export default function NewDocumentPage() {
                   일부 구간 번역에 실패했어요. 나머지 결과는 확인할 수 있습니다.
                 </p>
               )}
-              <DocumentAnalysisSummary
-                data={structureAnalysis}
-                loading={structureLoading}
-                error={structureError}
-              />
+              {/* 번역이 끝나면 다음 행동(읽기)이 먼저 보이도록 버튼을 분석 요약보다 위에 둔다 */}
               <button
                 type="button"
                 className={styles.viewResultButton}
@@ -703,6 +699,12 @@ export default function NewDocumentPage() {
                 }}>
                 번역 결과 보기
               </button>
+              <DocumentAnalysisSummary
+                data={structureAnalysis}
+                loading={structureLoading}
+                error={structureError}
+                documentId={document?.documentId}
+              />
             </>
           )}
 

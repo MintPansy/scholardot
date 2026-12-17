@@ -23,6 +23,7 @@
 | `read_highlight_save` | 하이라이트 저장 | `docUnitId` |
 | `read_memo_save` | 메모 저장 | `docUnitId` |
 | `content_summary_toggle` | 「이 논문 한눈에」 펼침/접기 | `open` |
+| `analysis_summary_toggle` | 업로드 화면 「상세 분석 보기」 펼침/접기 | `open`, `documentId` |
 
 ## 사용 방법
 - `lib/analytics.ts`의 `track(event)` 호출 → 운영에서 GA4 이벤트로 전송

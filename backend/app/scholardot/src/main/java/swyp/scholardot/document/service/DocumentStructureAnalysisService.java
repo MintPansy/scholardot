@@ -12,6 +12,7 @@ import swyp.scholardot.document.dto.DocumentStructureAnalysisResponse;
 import swyp.scholardot.document.dto.PageStructureStats;
 import swyp.scholardot.document.util.ComplexityScoreCalculator;
 import swyp.scholardot.document.util.MathExpressionCounter;
+import swyp.scholardot.document.util.ReadingTimeCalculator;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -34,6 +35,15 @@ public class DocumentStructureAnalysisService {
 
     @Value("${scholardot.complexity.weight-length:0.015}")
     private double complexityWeightLength;
+
+    @Value("${scholardot.reading-time.chars-per-minute:900}")
+    private double readingCharsPerMinute;
+
+    @Value("${scholardot.reading-time.minutes-per-math:0.5}")
+    private double readingMinutesPerMath;
+
+    @Value("${scholardot.reading-time.minutes-per-image:0.3}")
+    private double readingMinutesPerImage;
 
     @Transactional(readOnly = true)
     public DocumentStructureAnalysisResponse analyze(Long documentId) {
@@ -101,6 +111,15 @@ public class DocumentStructureAnalysisService {
                 complexityWeightLength
         );
 
+        int estimatedReadingMinutes = ReadingTimeCalculator.estimateMinutes(
+                totalSourceChars,
+                mathTotal,
+                imageTotal,
+                readingCharsPerMinute,
+                readingMinutesPerMath,
+                readingMinutesPerImage
+        );
+
         return DocumentStructureAnalysisResponse.builder()
                 .pageCount(pageCount)
                 .sentenceCount(units.size())
@@ -108,6 +127,7 @@ public class DocumentStructureAnalysisService {
                 .mathCount(mathTotal)
                 .imageCount(imageTotal)
                 .pages(pages)
+                .estimatedReadingMinutes(estimatedReadingMinutes)
                 .complexity(complexity)
                 .build();
     }
