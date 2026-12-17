@@ -1301,3 +1301,91 @@
 > 논문 「구현·평가」: 기존 구조 분석 수치를 재사용해 **해석할 수 있는 단위(분)** 의 지표를 만들고, 계수를 설정값으로 분리해 실측 기반으로 보정할 수 있게 한 사례. 점수 → 읽기 시간 전환은 "지표 이름이 실제로 재는 것과 일치해야 한다"는 원칙을 적용한 결과이다.
 
 > 결과: 번역 완료 화면에서 `번역 결과 보기`가 가장 먼저 보이고, 분석 정보는 `예상 읽기 시간 약 N분 · N쪽` 한 줄로 줄었다. 상세 지표는 원하는 유저만 펼쳐 보며, 그 비율을 GA4로 측정할 수 있다.
+
+---
+
+### 2026-12-17 (오후 — 문서 이름 변경, 문서함 페이지 수 버그 수정, 문서 API 접근 제어)
+
+- **배경**: 배포 사이트를 직접 써 보다가 두 가지를 발견했다. (1) 문서함 카드에 PDF 페이지 수가 숫자 없이 `p`만 표시된다. (2) `2405.12345v1.pdf` 같은 파일명만으로는 어떤 논문을 읽고 있었는지 빨리 알기 어렵다. 이름 변경 API를 설계하면서 문서 API 전반에 **소유자 확인이 빠져 있다는 보안 문제**도 함께 발견해 같이 수정했다.
+
+#### 문서함 페이지 수 버그 수정
+
+- **원인**: 업로드 시 `new Document(..., totalPages = null)`로 저장한 뒤 어디서도 값을 채우지 않았다. 문서 목록 API가 `totalPages: null`을 돌려주고, 카드는 `{doc.totalPages}p`를 그대로 렌더링해 `p`만 보였다.
+- **수정 (세 단계)**
+  - 업로드: `PdfTextExtractService.countPagesInBytes()`로 PDF 페이지 수를 세어 저장. 실패해도 업로드는 계속 진행한다.
+  - 파이프라인 Step 1: 페이지별 텍스트 추출 직후 `DocumentService.recordTotalPages()`로 다시 기록(업로드 때 실패했거나 이전 버전 문서 보정).
+  - 기존 문서 백필: `DocumentHistoryService`가 목록 조회 때 `totalPages`가 비어 있는 문서만 원본 PDF에서 한 번 계산해 DB에 저장. 이후 조회는 PDF를 다시 읽지 않는다. PDF 다운로드가 DB 커넥션을 오래 잡지 않도록 조회 메서드는 트랜잭션 밖에서 실행하고, 저장만 개별 트랜잭션으로 처리했다.
+- **프론트**: 페이지 수를 끝내 구하지 못한 문서는 `p` 표시를 숨긴다(`DocumentLibraryCard`). 타입도 `totalPages: number | null`로 바로잡았다.
+
+#### 문서 이름 변경
+
+- **API**: `PATCH /api/v1/documents/{id}` `{ "title": "..." }` → `{ documentId, title, originalFilename }`.
+  - 소유자만 변경 가능(아니면 403), 앞뒤 공백 제거·줄바꿈/탭은 공백 하나로 정리, 최대 100자.
+  - **빈 값이면 원본 PDF 파일명으로 복원**한다. 기본 이름은 업로드 파일명이고, 원본 파일명은 `document_files.original_name`에 그대로 남아 있어 언제든 되돌릴 수 있다.
+  - CORS 허용 메서드에 `PATCH` 추가.
+- **읽기 화면** (`EditableDocumentTitle`): 헤더 제목을 **더블클릭**하면 입력창으로 바뀐다.
+  - Enter·포커스 이탈 시 저장, Esc 취소. 한글 조합 중 Enter(`isComposing`)는 무시.
+  - 키보드 사용자는 제목에 포커스 후 Enter/F2로 편집 시작. 편집이 끝나면 포커스를 제목으로 되돌린다.
+  - 저장 실패 시 오류 토스트를 띄우고 입력값을 유지한 채 편집 상태로 남긴다. 체험 모드에서는 편집 불가.
+- **진행률 보존 설계**: 읽기 화면은 `fileName`을 읽기 진행률·스크롤 복원 키로도 쓰고 있었다. 이름을 바꿀 때 이 키까지 바꾸면 이어읽기 기록이 끊기므로, **저장 키(`fileName`)와 화면 표시 이름(`displayTitle`)을 분리**했다. 표시 이름은 `documentTitle:{documentId}` 캐시에 두고, 서버(`documents.title`)를 원본으로 삼아 문서함에서 문서를 열 때 최신 이름으로 갱신한다.
+- **문서함**: 기존부터 `documents.title`을 표시하므로 바꾼 이름이 카드와 「이어서 볼까요?」 문구에 그대로 반영된다.
+- GA4 이벤트 `document_rename` (`documentId`, `restoredOriginal`) 추가.
+
+#### 문서 API 접근 제어 (보안 수정)
+
+- **발견한 문제**: `SecurityConfig`가 OAuth·CORS 흐름 때문에 `/api/**`, `/documents/**`를 `permitAll`로 열어 두고, 인가는 컨트롤러가 직접 확인하는 구조였다. 그런데 대부분의 문서 API가 이 확인을 하지 않아 **`documentId`만 알면 다른 사용자의 문서를 조회할 수 있었다**(IDOR).
+
+| API | 수정 전 | 수정 후 |
+|-----|---------|---------|
+| 문서 목록 `translation-histories` | 쿼리의 `ownerId`만 보고 누구나 조회 | JWT로 본인 확인, `ownerId`가 다르면 403 |
+| 번역 쌍·진행률·구조 분석·논문 요약·Figure/Table | 누구나 조회 | 비로그인 401, 소유자 아님 403 |
+| 원본 PDF 다운로드 (`/documents/{id}/file`, `/documents/files/{fileId}`) | 누구나 다운로드 | 소유자만 |
+| 번역 파이프라인 실행 `/process` | 누구나 실행(OpenAI 비용 발생) | 소유자만 |
+| 업로드 | 비로그인 시 400 | 401 |
+| 삭제 | 소유자 아님 → 500 | 403 |
+| `/api/llm/chat`, `/api/llm/chat-pdf` | 누구나 OpenAI 호출 가능 | 로그인 필요 |
+
+- **구현**: 확인 로직을 `DocumentAccessGuard` 한 곳으로 모았다.
+  - `requireUserId()` — JWT 로그인 사용자 ID, 없으면 401 (`DocumentUnauthorizedException`)
+  - `requireOwner(documentId)` — 문서 없음 404, 소유자 아님 403 (`DocumentAccessDeniedException`)
+  - `requireFileOwner(fileId)` — 파일이 속한 문서 기준으로 동일하게 확인
+  - 예외는 `DocumentExceptionHandler`에서 401/403 JSON 응답으로 변환.
+- **프론트 영향 최소화**: 문서별 API는 이미 `Authorization` 헤더를 보내고 있어 변경이 없었다. 문서 목록만 `ownerId` 대신 토큰을 보내도록 바꾸고, 토큰이 준비된 뒤 조회·실패 시 토스트·언마운트 시 결과 무시(cancelled 플래그)를 추가했다. `/api/llm/**`는 프론트에서 호출하는 곳이 없어 영향이 없다.
+- **배포 주의**: 이전 프론트는 목록 조회에 토큰을 보내지 않고(새 백엔드에서 401), 새 프론트는 `ownerId`를 보내지 않는다(이전 백엔드에서 400). 따라서 백엔드와 프론트를 **함께 배포**해야 한다.
+
+#### 테스트
+
+- `DocumentServiceRenameTest` 7건: 이름 변경·공백 정리·빈 값 복원·100자 초과 거부·비소유자 거부·문서 없음·`recordTotalPages` 양수만 반영.
+- `PdfPageCountTest` 2건: 3쪽 PDF → 3, 빈 입력·깨진 PDF → 0.
+- `DocumentAccessGuardTest` 4건: 비로그인 401, 소유자 허용, 다른 사용자 403, 없는 문서 404.
+- document 패키지 테스트 24건 전체 통과. 프론트 `tsc --noEmit` 통과.
+- 전체 테스트 중 `ScholardotApplicationTests` 1건은 로컬에 PostgreSQL(`postgres` 호스트)이 없어 컨텍스트 로딩에 실패한다. 이번 변경과 무관하다.
+
+- **체크리스트 진행 상태 (12/17 오후 기준)**
+  - [x] 문서함 페이지 수 버그 원인 파악 및 수정(업로드·파이프라인·기존 문서 백필)
+  - [x] 문서 이름 변경 API + 읽기 화면 더블클릭 편집
+  - [x] 이름 변경 후 이어읽기 진행률 유지(저장 키/표시 이름 분리)
+  - [x] 문서 API 소유자 확인(`DocumentAccessGuard`) 및 LLM API 로그인 필수화
+  - [x] 단위 테스트 작성·통과, `ARCHITECTURE.md`·`ANALYTICS.md` 반영
+  - [ ] 운영 배포 후 확인: 기존 문서 페이지 수 표시, 이름 변경 → 문서함 반영, 다른 계정으로 문서 접근 시 403
+
+- **메모**
+  - 메모·하이라이트 API(`UserDocNoteService`)는 원래 소유자를 확인하지만 거부 시 403이 아닌 400을 반환한다. 동작에는 문제가 없어 이번에는 그대로 두었다.
+  - 프론트 lint에 `DocumentLibraryCard.tsx:93`(`set-state-in-effect`) 오류 1건이 남아 있으며, 이번 변경 전부터 있던 것이다.
+
+#### 관련 파일
+
+| 구분 | 경로 |
+|------|------|
+| 접근 제어 | `DocumentAccessGuard.java`, `DocumentUnauthorizedException.java`, `DocumentAccessDeniedException.java`, `DocumentExceptionHandler.java`, `SecurityConfig.java`(CORS PATCH) |
+| 컨트롤러 | `DocumentPipelineController.java`, `DocumentController.java`, `CallLLMController.java` |
+| 이름 변경 | `DocumentService.java`(`rename`, `recordTotalPages`), `Document.java`(`rename`, `updateTotalPages`, `getOriginalFilename`), `DocumentRenameRequest/Response.java` |
+| 페이지 수 | `PdfTextExtractService.java`(`countPages`), `DocumentPipelineService.java`(Step 1), `DocumentHistoryService.java`(백필), `DocumentTranslationHistoryItemResponse.java` |
+| 테스트 | `DocumentServiceRenameTest`, `PdfPageCountTest`, `DocumentAccessGuardTest` |
+| FE 읽기 화면 | `EditableDocumentTitle.tsx`, `ReadHeader.tsx`, `readHeader.module.css`, `ReadList.tsx` |
+| FE 문서함·공통 | `mydocument/page.tsx`, `DocumentLibraryCard.tsx`, `services/document.ts`, `lib/localStorage.ts`, `lib/analytics.ts` |
+| 문서 | `docs/ARCHITECTURE.md`, `frontend/docs/ANALYTICS.md` |
+
+> 논문 「구현·보안」: `permitAll` + 컨트롤러 단위 인가 구조에서 인가 누락(IDOR)이 생기기 쉽다는 점을 확인하고, 소유자 확인을 단일 컴포넌트(`DocumentAccessGuard`)로 모아 엔드포인트마다 같은 규칙(401/403/404)을 적용한 사례. 외부 LLM API를 비인증으로 호출할 수 있던 비용 노출 경로도 함께 차단했다.
+
+> 결과: 사용자는 읽기 화면에서 논문 이름을 바로 바꿔 문서함에서 무엇을 읽고 있었는지 빠르게 알아볼 수 있고, 이름을 바꿔도 이어읽기 위치는 유지된다. 문서함 카드에 실제 페이지 수가 표시되며, 다른 사용자의 문서·원본 PDF·번역 결과에는 더 이상 접근할 수 없다.
