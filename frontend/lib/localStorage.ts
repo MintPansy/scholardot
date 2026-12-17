@@ -74,3 +74,31 @@ export function setReadingProgress(
   setJSON(`readingProgress-${pdfName}`, progress);
 }
 
+/**
+ * 문서 표시 이름 캐시 (documentId 기준).
+ * 읽기 화면은 sessionStorage의 fileName을 진행률 저장 키로도 쓰므로, 사용자가 바꾼 표시 이름은 별도 키에 둔다.
+ * 서버(documents.title)가 원본이며, 이 값은 새로고침 시 바로 보여 주기 위한 캐시다.
+ */
+export function getDocumentTitle(documentId?: string | null): string | null {
+  if (!documentId || String(documentId).trim() === "") return null;
+  if (typeof window === "undefined") return null;
+  try {
+    const v = window.localStorage.getItem(`documentTitle:${documentId}`);
+    return v && v.trim() !== "" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setDocumentTitle(
+  documentId: string | number | null | undefined,
+  title: string
+): void {
+  if (documentId == null || String(documentId).trim() === "") return;
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(`documentTitle:${documentId}`, title);
+  } catch {
+    // ignore storage failures
+  }
+}

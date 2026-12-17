@@ -114,6 +114,8 @@ sequenceDiagram
 | POST | `/auth/logout` | 로그아웃 (리프레시 토큰 무효화) |
 | DELETE | `/auth/withdraw/kakao` | 회원 탈퇴 (카카오 연동 해제 포함) |
 
+> **문서 API 접근 제어 (2026-12-17)**: `SecurityConfig`는 OAuth·CORS 흐름 때문에 `/api/**`, `/documents/**`를 permitAll로 열어 두고, 인가는 컨트롤러에서 `DocumentAccessGuard`로 확인한다. 문서별 API(업로드·처리·번역 쌍·진행률·구조 분석·요약·자산·원본 PDF·이름 변경·삭제)와 문서 목록, `/api/llm/**`는 JWT 로그인이 필요하며(없으면 401), 문서별 API는 소유자가 아니면 403을 반환한다.
+
 ### 문서 업로드
 
 | Method | 경로 | 설명 |
@@ -128,7 +130,8 @@ sequenceDiagram
 | GET | `/api/v1/documents/{id}/translation-pairs` | 원문·번역 문장 쌍 전체 조회 |
 | GET | `/api/v1/documents/{id}/translation-progress` | 번역 진행률 (상태별 unit 수) |
 | GET | `/api/v1/documents/{id}/assets` | Figure/Table 캡션·페이지 + 본문 참조 연결 |
-| GET | `/api/v1/documents/translation-histories` | 내 번역 완료 문서 목록 (`?ownerId={id}`) |
+| GET | `/api/v1/documents/translation-histories` | 내 번역 완료 문서 목록. 소유자는 JWT로 판단(`ownerId`는 구버전 호환용, 로그인 사용자와 다르면 403). `totalPages`가 비어 있는 기존 문서는 이 조회 때 한 번 계산해 저장 |
+| PATCH | `/api/v1/documents/{id}` | 문서 표시 이름 변경 `{ "title": "..." }` (소유자만, 최대 100자, 빈 값이면 원본 PDF 파일명으로 복원) |
 
 ### 메모 / 하이라이트
 

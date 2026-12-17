@@ -12,6 +12,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import swyp.scholardot.document.security.DocumentAccessGuard;
 
 @RestController
 @RequestMapping("/api/llm")
@@ -19,10 +20,12 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public class CallLLMController {
 
     private final CallLLMService callLLMService;
+    private final DocumentAccessGuard documentAccessGuard;
 
     @Autowired
-    public CallLLMController(CallLLMService callLLMService) {
+    public CallLLMController(CallLLMService callLLMService, DocumentAccessGuard documentAccessGuard) {
         this.callLLMService = callLLMService;
+        this.documentAccessGuard = documentAccessGuard;
     }
 
     @Operation(
@@ -31,6 +34,8 @@ public class CallLLMController {
     )
     @PostMapping("/chat")
     public String chat(@RequestBody String prompt) {
+        // 로그인 사용자만 OpenAI 호출 가능 (비인증 호출로 API 비용이 소모되는 것 방지)
+        documentAccessGuard.requireUserId();
         return callLLMService.getChatResponse(prompt);
     }
 
@@ -40,6 +45,7 @@ public class CallLLMController {
     )
     @PostMapping("/chat-pdf")
     public String chatPdf(@RequestParam("file") MultipartFile file) throws IOException {
+        documentAccessGuard.requireUserId();
         return callLLMService.getChatResponseFromPdf(file);
     }
 }

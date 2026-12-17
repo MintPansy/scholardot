@@ -160,7 +160,7 @@ public class DocumentService {
                 .orElseThrow(() -> new DocumentNotFoundException("Document not found: " + documentId));
 
         if (!document.getOwnerId().equals(requesterId)) {
-            throw new IllegalStateException("Forbidden");
+            throw new DocumentAccessDeniedException("문서는 소유자만 삭제할 수 있습니다.");
         }
 
         docUnitTranslationRepository.deleteByDocUnitDocumentId(documentId);

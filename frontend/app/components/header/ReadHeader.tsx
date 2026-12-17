@@ -6,6 +6,7 @@ import styles from "./readHeader.module.css";
 import HeaderModal from "../modal/HeaderModal";
 import HeaderToggle from "./toggle/headerToggle";
 import Button from "../button/Button";
+import EditableDocumentTitle from "./EditableDocumentTitle";
 
 interface ReadHeaderProps {
   fileName: string;
@@ -19,6 +20,8 @@ interface ReadHeaderProps {
   readingScrollFraction?: number;
   /** 화면 상단 기준 현재 문장 순번(1-based) · 전체 문장 수 */
   readingSentenceLabel?: string;
+  /** 있으면 제목을 더블클릭해 이름을 바꿀 수 있다. 빈 문자열은 원래 파일명으로 되돌리기 */
+  onRenameTitle?: (nextTitle: string) => Promise<void>;
 }
 
 export default function ReadHeader({
@@ -30,6 +33,7 @@ export default function ReadHeader({
   onFilterChange,
   readingScrollFraction = 0,
   readingSentenceLabel,
+  onRenameTitle,
 }: ReadHeaderProps) {
   const pct = Math.round(
     Math.min(100, Math.max(0, (readingScrollFraction ?? 0) * 100))
@@ -88,7 +92,7 @@ export default function ReadHeader({
             </div>
           </div>
         </div>
-        {fileName && <p className={styles.readHeaderFileName}>{fileName}</p>}
+        <EditableDocumentTitle title={fileName} onRename={onRenameTitle} />
         <div className={styles.readHeaderRightSection}>
           <HeaderToggle
             filterMode={filterMode}

@@ -657,11 +657,44 @@ export interface UploadDocumentResponse {
 
 export interface DocumentListItem {
   documentId: number;
+  /** 표시 이름. 기본은 업로드한 PDF 파일명, 사용자가 바꿀 수 있음 */
   title: string;
   languageSrc: string;
   languageTgt: string;
-  totalPages: number;
+  /** PDF 페이지 수. 계산에 실패한 문서는 null */
+  totalPages: number | null;
   lastTranslatedAt: string;
+}
+
+export interface RenameDocumentResponse {
+  documentId: number;
+  title: string;
+  /** 업로드 당시 원본 PDF 파일명 */
+  originalFilename: string | null;
+}
+
+/** 문서 표시 이름 최대 길이 (백엔드 DocumentService.MAX_TITLE_LENGTH와 동일) */
+export const DOCUMENT_TITLE_MAX_LENGTH = 100;
+
+/**
+ * PATCH /api/v1/documents/{id} — 문서 표시 이름 변경.
+ * title이 빈 문자열이면 원본 PDF 파일명으로 되돌린다.
+ */
+export async function renameDocument(
+  documentId: number | string,
+  title: string,
+  accessToken?: string
+): Promise<RenameDocumentResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/documents/${documentId}`,
+    {
+      method: "PATCH",
+      headers: buildJsonAuthHeaders(accessToken),
+      credentials: "include",
+      body: JSON.stringify({ title }),
+    }
+  );
+  return handleDocumentResponse<RenameDocumentResponse>(response);
 }
 
 export interface ProcessDocumentRequest {
@@ -757,13 +790,17 @@ export async function processDocument(
   await handleDocumentResponse<void>(response);
 }
 
+/**
+ * 내 문서 목록. 소유자는 서버가 JWT로 판단하므로 ownerId를 보내지 않는다.
+ */
 export async function getDocumentList(
-  ownerId: number | string
+  accessToken: string
 ): Promise<DocumentListItem[]> {
   const response = await fetch(
-    `${API_BASE_URL}/api/v1/documents/translation-histories?ownerId=${ownerId}`,
+    `${API_BASE_URL}/api/v1/documents/translation-histories`,
     {
       method: "GET",
+      headers: buildJsonAuthHeaders(accessToken),
       credentials: "include",
     }
   );

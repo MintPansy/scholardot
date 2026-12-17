@@ -12,14 +12,18 @@ import {
   setNumber,
   getReadingProgress,
   setReadingProgress,
+  getDocumentTitle,
+  setDocumentTitle,
   type ReadingProgress,
 } from "@/lib/localStorage";
+import { toast } from "react-toastify";
 import { getApiUrl } from "@/app/config/env";
 import {
   getNotes,
   createNote,
   updateNote,
   deleteNote,
+  renameDocument,
   type UserDocNoteItem,
 } from "@/app/services/document";
 import {
@@ -172,6 +176,14 @@ export default function ReadList({
     }
   }
   const documentId = documentIdRef.current;
+
+  /**
+   * 화면에 보이는 문서 이름. `fileName`은 이 세션의 읽기 진행률·스크롤 복원 키로 계속 쓰이므로 바꾸지 않고,
+   * 사용자가 바꾼 이름은 별도 상태(+ documentId 기준 캐시)로 관리한다.
+   */
+  const [displayTitle, setDisplayTitle] = useState(
+    () => getDocumentTitle(documentId) ?? fileName
+  );
 
   const accessToken = useAccessTokenStore((s) => s.accessToken);
   const userInfo = useLoginStore((s) => s.userInfo);
@@ -1159,11 +1171,48 @@ export default function ReadList({
     [data, pageIndexFromDataIdx]
   );
 
+  /** 헤더 제목 더블클릭 → 이름 변경. 실패하면 throw 해서 편집 상태를 유지한다. */
+  const handleRenameTitle = useCallback(
+    async (nextTitle: string) => {
+      if (!documentId) return;
+      try {
+        const res = await renameDocument(
+          documentId,
+          nextTitle,
+          accessToken ?? undefined
+        );
+        setDisplayTitle(res.title);
+        setDocumentTitle(documentId, res.title);
+        track({
+          name: "document_rename",
+          documentId,
+          restoredOriginal: nextTitle === "",
+        });
+        toast.success(
+          nextTitle === ""
+            ? "원래 파일명으로 되돌렸어요."
+            : "문서 이름을 바꿨어요."
+        );
+      } catch (error) {
+        const message =
+          error instanceof Error && error.message
+            ? error.message
+            : "이름을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.";
+        toast.error(message);
+        throw error;
+      }
+    },
+    [documentId, accessToken]
+  );
+
   // ─── 렌더링 ───
   return (
     <main className={styles.container}>
       <ReadHeader
-        fileName={fileName}
+        fileName={displayTitle}
+        onRenameTitle={
+          !isDemoSession && documentId ? handleRenameTitle : undefined
+        }
         currentPage={selectedPageIndex + 1}
         totalPages={totalPages}
         onPageChange={handlePageChange}

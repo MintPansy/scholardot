@@ -219,7 +219,13 @@ export default function DocumentLibraryCard({
             </div>
             <div className={styles.metaLine}>
               <span className={styles.readingHint}>{hint}</span>
-              <span className={styles.pages}>{doc.totalPages}p</span>
+              {doc.totalPages != null && doc.totalPages > 0 ? (
+                <span
+                  className={styles.pages}
+                  aria-label={`총 ${doc.totalPages}페이지`}>
+                  {doc.totalPages}p
+                </span>
+              ) : null}
             </div>
           </div>
         </div>

@@ -170,10 +170,69 @@
   max-width: 300px;
 }
 
+/* 더블클릭으로 이름을 바꿀 수 있는 제목 (button 기본 스타일 제거) */
+.readHeaderFileNameEditable {
+  margin: 0;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  font-family: inherit;
+  cursor: text;
+}
+
+.readHeaderFileNameEditable:hover {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+}
+
+.readHeaderFileNameEditable:focus-visible {
+  outline: 2px solid #4787ff;
+  outline-offset: 2px;
+}
+
+.readHeaderFileNameInput {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  padding: 4px 10px;
+  border: 2px solid #4787ff;
+  border-radius: 8px;
+  background: #fff;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.readHeaderFileNameInput:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(71, 135, 255, 0.2);
+}
+
+.readHeaderFileNameInput:disabled {
+  opacity: 0.6;
+}
+
+.readHeaderFileNameInput::placeholder {
+  color: #94a3b8;
+  font-weight: 500;
+  font-size: 0.95rem;
+}
+
 @media (max-width: 640px) {
   .readHeaderFileName {
     font-size: 1.6rem;
     max-width: 220px;
+  }
+
+  .readHeaderFileNameInput {
+    width: 240px;
+    font-size: 1.05rem;
   }
 }
 
@@ -194,6 +253,16 @@
   }
 
   .readHeaderFileName {
+    color: #e5e7eb;
+  }
+
+  .readHeaderFileNameEditable:hover {
+    border-color: rgba(148, 163, 184, 0.35);
+    background: rgba(15, 23, 42, 0.3);
+  }
+
+  .readHeaderFileNameInput {
+    background: #0f172a;
     color: #e5e7eb;
   }
 

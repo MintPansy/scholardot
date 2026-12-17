@@ -7,7 +7,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,8 +19,8 @@ import org.springframework.web.util.UriUtils;
 
 import java.nio.charset.StandardCharsets;
 
-import swyp.scholardot.common.JwtAuthFilter;
 import swyp.scholardot.document.dto.DocumentResponse;
+import swyp.scholardot.document.security.DocumentAccessGuard;
 import swyp.scholardot.document.dto.DocumentUploadRequest;
 import swyp.scholardot.document.service.DocumentDownloadService;
 import swyp.scholardot.document.service.DocumentService;
@@ -36,10 +35,16 @@ public class DocumentController {
 
     private final DocumentService documentService;
     private final DocumentDownloadService documentDownloadService;
+    private final DocumentAccessGuard documentAccessGuard;
 
-    public DocumentController(DocumentService documentService, DocumentDownloadService documentDownloadService) {
+    public DocumentController(
+            DocumentService documentService,
+            DocumentDownloadService documentDownloadService,
+            DocumentAccessGuard documentAccessGuard
+    ) {
         this.documentService = documentService;
         this.documentDownloadService = documentDownloadService;
+        this.documentAccessGuard = documentAccessGuard;
     }
 
     @Operation(
@@ -50,10 +55,8 @@ public class DocumentController {
     @ResponseStatus(HttpStatus.CREATED)
     public DocumentResponse upload(@ModelAttribute DocumentUploadRequest request) {
         // ownerId는 프론트에서 받지 않고 JWT 토큰에서 추출 (프론트 타이밍 이슈 및 보안 문제 방지)
-        var auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth != null && auth.getPrincipal() instanceof JwtAuthFilter.ScholardotPrincipal principal) {
-            request.setOwnerId(principal.userId());
-        }
+        // 로그인하지 않았으면 401 (이전에는 ownerId 누락 400으로 끝났음)
+        request.setOwnerId(documentAccessGuard.requireUserId());
         return documentService.upload(request);
     }
 
@@ -66,6 +69,7 @@ public class DocumentController {
             @PathVariable Long documentId,
             @RequestParam(defaultValue = "true") boolean inline
     ) {
+        documentAccessGuard.requireOwner(documentId);
         InputStream inputStream = documentDownloadService.downloadOriginalPdf(documentId);
 
         String disposition = inline ? "inline" : "attachment; filename=\"document-" + documentId + ".pdf\"";
@@ -85,6 +89,7 @@ public class DocumentController {
             @PathVariable Long fileId,
             @RequestParam(defaultValue = "true") boolean inline
     ) {
+        documentAccessGuard.requireFileOwner(fileId);
         InputStream inputStream = documentDownloadService.downloadByFileId(fileId);
         String originalName = documentDownloadService.getOriginalNameByFileId(fileId);
         String encodedName = UriUtils.encode(originalName, StandardCharsets.UTF_8);

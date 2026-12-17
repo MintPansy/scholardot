@@ -14,7 +14,7 @@ import DocumentLibraryCard from "@/app/mypage/mydocument/DocumentLibraryCard";
 import DocumentPdfModal from "@/app/mypage/mydocument/DocumentPdfModal";
 import { useAccessTokenStore, useLoginStore } from "@/app/store/useLogin";
 import { useDocumentLibraryStore } from "@/app/store/useDocumentLibrary";
-import { getReadingProgress } from "@/lib/localStorage";
+import { getReadingProgress, setDocumentTitle } from "@/lib/localStorage";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -57,6 +57,8 @@ async function prepareReadSession(
   const fileKey = doc.title?.trim() || `document-${doc.documentId}`;
   sessionStorage.setItem("fileName", fileKey);
   localStorage.setItem("fileName", fileKey);
+  // 서버의 최신 표시 이름(사용자가 바꾼 이름 포함)을 읽기 화면 제목 캐시에 반영
+  setDocumentTitle(doc.documentId, fileKey);
 
   const headers: HeadersInit = {};
   if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
@@ -99,7 +101,7 @@ function readingProgressPercentForDoc(doc: DocumentListItem): number {
   if (p.scrollFraction != null) {
     return Math.round(Math.min(100, Math.max(0, p.scrollFraction * 100)));
   }
-  if (doc.totalPages > 0) {
+  if (doc.totalPages != null && doc.totalPages > 0) {
     return Math.round(
       Math.min(100, Math.max(0, ((p.pageIndex + 1) / doc.totalPages) * 100))
     );
@@ -182,8 +184,24 @@ export default function MyDocument() {
   };
 
   useEffect(() => {
+    // 서버가 JWT로 소유자를 판단하므로 토큰이 준비된 뒤에만 조회한다
+    if (!accessToken || !userData?.userId) return;
+    let cancelled = false;
     const fetchDocuments = async () => {
-      const response = await getDocumentList(userData?.userId as string);
+      let response: DocumentListItem[];
+      try {
+        response = await getDocumentList(accessToken);
+      } catch (error) {
+        if (!cancelled) {
+          toast.error(
+            error instanceof Error && error.message
+              ? error.message
+              : "문서 목록을 불러오지 못했습니다."
+          );
+        }
+        return;
+      }
+      if (cancelled) return;
       const newDocs = sortDocumentsByLastViewed(
         response.map((doc: DocumentListItem) => ({
           documentId: doc.documentId,
@@ -197,7 +215,10 @@ export default function MyDocument() {
       setDocuments(newDocs);
     };
     fetchDocuments();
-  }, [userData?.userId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [userData?.userId, accessToken]);
 
   // 읽기 화면 등에서 돌아왔을 때 로컬의 마지막 읽기 시각 반영해 순서 갱신
   useEffect(() => {
@@ -242,7 +263,7 @@ export default function MyDocument() {
         Math.min(100, Math.max(0, recentProgress.scrollFraction * 100))
       );
     }
-    if (recentDocument.totalPages > 0) {
+    if (recentDocument.totalPages != null && recentDocument.totalPages > 0) {
       return Math.round(
         Math.min(
           100,

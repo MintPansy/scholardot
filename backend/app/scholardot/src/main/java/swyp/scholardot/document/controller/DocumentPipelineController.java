@@ -8,11 +8,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
-import swyp.scholardot.common.JwtAuthFilter;
 import swyp.scholardot.document.dto.DocumentStructureAnalysisResponse;
+import swyp.scholardot.document.exception.DocumentAccessDeniedException;
+import swyp.scholardot.document.security.DocumentAccessGuard;
 import swyp.scholardot.document.service.DocumentAssetService;
 import swyp.scholardot.document.service.DocumentContentSummaryService;
 import swyp.scholardot.document.service.DocumentHistoryService;
@@ -35,6 +34,7 @@ public class DocumentPipelineController {
     private final DocumentStructureAnalysisService documentStructureAnalysisService;
     private final DocumentContentSummaryService documentContentSummaryService;
     private final DocumentAssetService documentAssetService;
+    private final DocumentAccessGuard documentAccessGuard;
 
     @Operation(summary = "문서 처리 파이프라인 실행", description = "특정 문서 ID에 대해 텍스트 추출, 번역, 저장 파이프라인을 비동기로 실행합니다.")
     @ApiResponses(value = {
@@ -48,6 +48,7 @@ public class DocumentPipelineController {
             @Parameter(description = "기존에 처리된 'doc_units'가 있을 경우 덮어쓸지 여부. 기본값은 false.")
             @RequestParam(defaultValue = "false") boolean overwrite
     ) {
+        documentAccessGuard.requireOwner(documentId);
         log.info("API 요청: documentId {} 문서를 처리 요청 받음. Overwrite: {}", documentId, overwrite);
         documentPipelineService.processDocumentAsync(documentId, overwrite);
         return ResponseEntity.accepted().body(Map.of("message", "Document processing initiated for documentId: " + documentId));
@@ -62,6 +63,7 @@ public class DocumentPipelineController {
     public ResponseEntity<java.util.List<swyp.scholardot.document.dto.DocumentTranslationPairResponse>> getTranslationPairs(
             @Parameter(description = "번역 쌍을 조회할 문서 ID", required = true) @PathVariable Long documentId
     ) {
+        documentAccessGuard.requireOwner(documentId);
         log.info("API 요청: documentId {} 번역 쌍 조회 요청 받음.", documentId);
         java.util.List<swyp.scholardot.document.dto.DocumentTranslationPairResponse> translationPairs =
                 documentPipelineService.getTranslationPairsForDocument(documentId);
@@ -77,6 +79,7 @@ public class DocumentPipelineController {
     public ResponseEntity<swyp.scholardot.document.dto.DocumentTranslationProgressResponse> getTranslationProgress(
             @Parameter(description = "진행률을 조회할 문서 ID", required = true) @PathVariable Long documentId
     ) {
+        documentAccessGuard.requireOwner(documentId);
         return ResponseEntity.ok(documentPipelineService.getTranslationProgress(documentId));
     }
 
@@ -88,6 +91,7 @@ public class DocumentPipelineController {
     public ResponseEntity<DocumentStructureAnalysisResponse> getStructureAnalysis(
             @Parameter(description = "문서 ID", required = true) @PathVariable Long documentId
     ) {
+        documentAccessGuard.requireOwner(documentId);
         return ResponseEntity.ok(documentStructureAnalysisService.analyze(documentId));
     }
 
@@ -99,6 +103,7 @@ public class DocumentPipelineController {
     public ResponseEntity<swyp.scholardot.document.dto.DocumentContentSummaryResponse> getContentSummary(
             @Parameter(description = "문서 ID", required = true) @PathVariable Long documentId
     ) {
+        documentAccessGuard.requireOwner(documentId);
         return ResponseEntity.ok(documentContentSummaryService.getSummary(documentId));
     }
 
@@ -110,17 +115,15 @@ public class DocumentPipelineController {
     public ResponseEntity<swyp.scholardot.document.dto.DocumentAssetsBundleResponse> getDocumentAssets(
             @Parameter(description = "문서 ID", required = true) @PathVariable Long documentId
     ) {
+        documentAccessGuard.requireOwner(documentId);
         return ResponseEntity.ok(documentAssetService.getAssetsWithReferences(documentId));
     }
 
     @Operation(summary = "문서 삭제", description = "문서와 관련된 모든 데이터(번역, 메모, 파일)를 삭제합니다.")
     @DeleteMapping("/{documentId}")
     public ResponseEntity<Void> deleteDocument(@PathVariable Long documentId) {
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !(auth.getPrincipal() instanceof JwtAuthFilter.ScholardotPrincipal principal)) {
-            return ResponseEntity.status(401).build();
-        }
-        documentService.delete(documentId, principal.userId());
+        Long userId = documentAccessGuard.requireUserId();
+        documentService.delete(documentId, userId);
         return ResponseEntity.noContent().build();
     }
 
@@ -137,22 +140,28 @@ public class DocumentPipelineController {
             @PathVariable Long documentId,
             @RequestBody swyp.scholardot.document.dto.DocumentRenameRequest request
     ) {
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !(auth.getPrincipal() instanceof JwtAuthFilter.ScholardotPrincipal principal)) {
-            return ResponseEntity.status(401).build();
-        }
-        return ResponseEntity.ok(documentService.rename(documentId, principal.userId(), request.getTitle()));
+        Long userId = documentAccessGuard.requireUserId();
+        return ResponseEntity.ok(documentService.rename(documentId, userId, request.getTitle()));
     }
 
-    @Operation(summary = "번역 기록 목록 조회", description = "사용자(ownerId)의 번역 완료 문서 목록을 조회합니다.")
+    @Operation(
+            summary = "번역 기록 목록 조회",
+            description = "로그인한 사용자 본인의 번역 완료 문서 목록을 조회합니다. 소유자는 JWT에서 결정하며, "
+                    + "ownerId 쿼리 파라미터는 구버전 호환용으로만 받고 로그인 사용자와 다르면 403을 반환합니다."
+    )
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "번역 기록 목록 조회 성공"),
-            @ApiResponse(responseCode = "400", description = "ownerId 누락")
+            @ApiResponse(responseCode = "401", description = "로그인 필요"),
+            @ApiResponse(responseCode = "403", description = "ownerId가 로그인 사용자와 다름")
     })
     @GetMapping("/translation-histories")
     public ResponseEntity<java.util.List<swyp.scholardot.document.dto.DocumentTranslationHistoryItemResponse>> getTranslationHistories(
-            @Parameter(description = "문서 소유자 ID", required = true) @RequestParam Long ownerId
+            @Parameter(description = "(구버전 호환) 문서 소유자 ID. 생략 권장") @RequestParam(required = false) Long ownerId
     ) {
-        return ResponseEntity.ok(documentHistoryService.getTranslationHistory(ownerId));
+        Long userId = documentAccessGuard.requireUserId();
+        if (ownerId != null && !ownerId.equals(userId)) {
+            throw new DocumentAccessDeniedException("다른 사용자의 문서 목록은 조회할 수 없습니다.");
+        }
+        return ResponseEntity.ok(documentHistoryService.getTranslationHistory(userId));
     }
 }

@@ -113,7 +113,8 @@ export default function DocumentAnalysisSummary({
       <div id={detailId} hidden={!open} className={styles.detail}>
         <p className={styles.sectionHint}>
           PDF 구조와 문장 단위 파이프라인 기준 집계입니다. 예상 읽기 시간은
-          원문 분량에 수식·이미지 수를 더해 계산한 대략적인 값입니다.
+          영어 원문을 읽는 속도를 기준으로, 원문 분량에 수식·이미지 수를 더해
+          계산한 대략적인 값입니다.
         </p>
 
         <div className={styles.statGrid}>

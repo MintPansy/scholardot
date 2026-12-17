@@ -24,6 +24,7 @@
 | `read_memo_save` | 메모 저장 | `docUnitId` |
 | `content_summary_toggle` | 「이 논문 한눈에」 펼침/접기 | `open` |
 | `analysis_summary_toggle` | 업로드 화면 「상세 분석 보기」 펼침/접기 | `open`, `documentId` |
+| `document_rename` | 읽기 화면 제목 더블클릭 → 이름 변경 저장 | `documentId`, `restoredOriginal` (빈 값으로 원래 파일명 복원 여부) |
 
 ## 사용 방법
 - `lib/analytics.ts`의 `track(event)` 호출 → 운영에서 GA4 이벤트로 전송

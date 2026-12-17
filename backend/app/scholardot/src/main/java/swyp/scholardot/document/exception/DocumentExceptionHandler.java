@@ -21,6 +21,13 @@ public class DocumentExceptionHandler {
                 .body(new DocumentErrorResponse(Instant.now(), HttpStatus.NOT_FOUND.value(), ex.getMessage()));
     }
 
+    @ExceptionHandler(DocumentUnauthorizedException.class)
+    public ResponseEntity<DocumentErrorResponse> handleUnauthorized(DocumentUnauthorizedException ex) {
+        return ResponseEntity
+                .status(HttpStatus.UNAUTHORIZED)
+                .body(new DocumentErrorResponse(Instant.now(), HttpStatus.UNAUTHORIZED.value(), ex.getMessage()));
+    }
+
     @ExceptionHandler(DocumentAccessDeniedException.class)
     public ResponseEntity<DocumentErrorResponse> handleForbidden(DocumentAccessDeniedException ex) {
         return ResponseEntity
