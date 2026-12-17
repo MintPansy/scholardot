@@ -60,6 +60,33 @@ public class PdfTextExtractService {
     }
 
     /**
+     * PDF 바이트에서 페이지 수만 읽습니다. 파싱에 실패하면 0을 반환합니다(호출자는 실패를 치명적으로 다루지 않음).
+     */
+    public static int countPagesInBytes(byte[] pdfBytes) {
+        if (pdfBytes == null || pdfBytes.length == 0) {
+            return 0;
+        }
+        try (PDDocument document = Loader.loadPDF(pdfBytes)) {
+            return document.getNumberOfPages();
+        } catch (IOException e) {
+            log.warn("PDF 페이지 수 계산 실패: {}", e.getMessage());
+            return 0;
+        }
+    }
+
+    /**
+     * 저장된 원본 PDF의 페이지 수를 계산합니다. 실패하면 0을 반환합니다.
+     */
+    public int countPages(Long documentId) {
+        try (InputStream inputStream = documentDownloadService.downloadOriginalPdf(documentId)) {
+            return countPagesInBytes(inputStream.readAllBytes());
+        } catch (Exception e) {
+            log.warn("documentId {} - PDF 페이지 수 계산 실패: {}", documentId, e.getMessage());
+            return 0;
+        }
+    }
+
+    /**
      * 페이지별로 텍스트를 추출합니다 (순서는 1페이지부터).
      */
     public List<String> extractTextByPages(Long documentId) {

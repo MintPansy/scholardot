@@ -12,6 +12,8 @@ public class DocumentTranslationHistoryItemResponse {
     private String title;
     private String languageSrc;
     private String languageTgt;
+    /** 조회 시 비어 있으면 서비스에서 백필한다 */
+    @lombok.Setter
     private Integer totalPages;
     private Instant lastTranslatedAt;
 }

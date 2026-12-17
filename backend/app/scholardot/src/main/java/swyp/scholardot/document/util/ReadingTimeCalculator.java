@@ -5,7 +5,9 @@ package swyp.scholardot.document.util;
  * <p>
  * {@code minutes = totalSourceChars / charsPerMinute + mathCount * minutesPerMath + imageCount * minutesPerImage}
  * <p>
- * 원문(영어) 글자 수 기준입니다. 결과는 분 단위 정수로 올림하며, 읽을 내용이 있으면 최소 1분입니다.
+ * 기준 독자는 <b>영어 원문을 읽는 사람</b>입니다(2026-12-17 결정). 번역문(한국어) 글자 수가 아니라
+ * doc_unit 원문(sourceText) 글자 수와 영어 학술 문서 읽기 속도로 계산합니다.
+ * 결과는 분 단위 정수로 올림하며, 읽을 내용이 있으면 최소 1분입니다.
  */
 public final class ReadingTimeCalculator {
 

@@ -94,7 +94,7 @@ scholardot:
     weight-image: 2.0
     weight-length: 0.015
   # 예상 읽기 시간(분) = 원문 글자 수 / chars-per-minute + 수식 수 * minutes-per-math + 이미지 수 * minutes-per-image
-  # 초기값: 영어 학술 원문 약 150wpm(≈900자/분). 실제 논문을 읽어 보며 조정합니다.
+  # 기준: 영어 원문 읽기 속도(번역문 기준 아님). 초기값은 영어 학술 원문 약 150wpm(≈900자/분)이며, 실제 논문을 읽어 보며 조정합니다.
   reading-time:
     chars-per-minute: 900
     minutes-per-math: 0.5

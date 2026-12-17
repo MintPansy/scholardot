@@ -33,6 +33,7 @@ public class DocumentPipelineService {
   private final DocUnitTranslationRepository docUnitTranslationRepository;
   private final DocumentContentSummaryService documentContentSummaryService;
   private final DocumentAssetService documentAssetService;
+  private final DocumentService documentService;
 
   private static final String DEFAULT_SOURCE_LANG = "en";
   private static final String DEFAULT_TARGET_LANG = "ko";
@@ -56,6 +57,12 @@ public class DocumentPipelineService {
       log.info("[Step 1/3] documentId {} - PDF 페이지별 추출 시작", documentId);
       List<String> pageTexts = pdfTextExtractService.extractTextByPages(documentId);
       log.info("[Step 1/3] documentId {} - 페이지 수={}", documentId, pageTexts.size());
+      // 업로드 시 페이지 수 계산에 실패했거나 이전 버전에서 올린 문서도 여기서 채운다 (문서함 「Np」 표시용)
+      try {
+        documentService.recordTotalPages(documentId, pageTexts.size());
+      } catch (Exception e) {
+        log.warn("documentId {} - totalPages 기록 실패(파이프라인은 계속): {}", documentId, e.getMessage());
+      }
 
       // Step 2: 페이지 단위 문장 분할 + sourcePage 부여
       List<String> sentences = new ArrayList<>();

@@ -132,7 +132,7 @@ public class SecurityConfig {
     config.setAllowedOrigins(List.of(
         frontendBaseUrl,
         "https://scholardot.vercel.app"));
-    config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+    config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
     config.setAllowedHeaders(List.of("*"));
     config.setAllowCredentials(true); // 쿠키 포함 허용
     config.setMaxAge(3600L);

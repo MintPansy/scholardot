@@ -124,6 +124,26 @@ public class DocumentPipelineController {
         return ResponseEntity.noContent().build();
     }
 
+    @Operation(summary = "문서 이름 변경", description = "문서의 표시 이름을 바꿉니다. 소유자만 가능하며, title이 비어 있으면 원본 PDF 파일명으로 되돌립니다.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "변경 성공"),
+            @ApiResponse(responseCode = "400", description = "이름이 너무 김"),
+            @ApiResponse(responseCode = "401", description = "로그인 필요"),
+            @ApiResponse(responseCode = "403", description = "문서 소유자가 아님"),
+            @ApiResponse(responseCode = "404", description = "문서 없음")
+    })
+    @PatchMapping("/{documentId}")
+    public ResponseEntity<swyp.scholardot.document.dto.DocumentRenameResponse> renameDocument(
+            @PathVariable Long documentId,
+            @RequestBody swyp.scholardot.document.dto.DocumentRenameRequest request
+    ) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !(auth.getPrincipal() instanceof JwtAuthFilter.ScholardotPrincipal principal)) {
+            return ResponseEntity.status(401).build();
+        }
+        return ResponseEntity.ok(documentService.rename(documentId, principal.userId(), request.getTitle()));
+    }
+
     @Operation(summary = "번역 기록 목록 조회", description = "사용자(ownerId)의 번역 완료 문서 목록을 조회합니다.")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "번역 기록 목록 조회 성공"),

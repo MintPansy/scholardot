@@ -1,5 +1,6 @@
 package swyp.scholardot.document.domain;
 
+import swyp.scholardot.document.enums.DocumentFileType;
 import swyp.scholardot.document.enums.DocumentStatus;
 import jakarta.persistence.*;
 import lombok.*;
@@ -63,6 +64,29 @@ public class Document {
         this.languageTgt = languageTgt;
         this.totalPages = totalPages;
         this.status = DocumentStatus.UPLOADED;
+    }
+
+    /* ===== 상태 변경 ===== */
+
+    /** 사용자가 지정한 표시 이름으로 바꾼다. 검증은 서비스 계층에서 수행한다. */
+    public void rename(String newTitle) {
+        this.title = newTitle;
+    }
+
+    /** PDF 페이지 수를 기록한다. 0 이하 값은 무시한다. */
+    public void updateTotalPages(int pages) {
+        if (pages > 0) {
+            this.totalPages = pages;
+        }
+    }
+
+    /** 원본 PDF의 업로드 당시 파일명. 없으면 null */
+    public String getOriginalFilename() {
+        return files.stream()
+                .filter(f -> f.getFileType() == DocumentFileType.ORIGINAL_PDF)
+                .map(DocumentFile::getOriginalFilename)
+                .findFirst()
+                .orElse(null);
     }
 
     /* ===== 연관관계 편의 메서드 ===== */

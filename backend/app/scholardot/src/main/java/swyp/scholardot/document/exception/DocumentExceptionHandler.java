@@ -21,6 +21,13 @@ public class DocumentExceptionHandler {
                 .body(new DocumentErrorResponse(Instant.now(), HttpStatus.NOT_FOUND.value(), ex.getMessage()));
     }
 
+    @ExceptionHandler(DocumentAccessDeniedException.class)
+    public ResponseEntity<DocumentErrorResponse> handleForbidden(DocumentAccessDeniedException ex) {
+        return ResponseEntity
+                .status(HttpStatus.FORBIDDEN)
+                .body(new DocumentErrorResponse(Instant.now(), HttpStatus.FORBIDDEN.value(), ex.getMessage()));
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<DocumentErrorResponse> handleBadRequest(IllegalArgumentException ex) {
         return ResponseEntity
