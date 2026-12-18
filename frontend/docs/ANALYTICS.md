@@ -17,7 +17,7 @@
 | `document_translate_complete` | 번역 완료 | `documentId`, `totalSentences` |
 | `read_results_view` | 「번역 결과 보기」 클릭 | `documentId` |
 | `read_open` | 읽기 화면 진입 | `source` (`newdocument` \| `library` \| `demo` \| `session`) |
-| `read_filter_change` | 읽기 필터 변경 | `filterMode` |
+| `read_mode_change` | 읽기 모드 전환 (기존 `read_filter_change` 대체) | `from`, `to` (`translation` \| `source` \| `pair`), `documentId` |
 | `read_page_change` | 읽기 페이지 이동 | `page`, `totalPages` |
 | `read_search` | 번역문 검색 (800ms 디바운스) | `queryLength` |
 | `read_highlight_save` | 하이라이트 저장 | `docUnitId` |

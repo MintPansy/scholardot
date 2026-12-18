@@ -4,9 +4,9 @@ import Link from "next/link";
 import Image from "next/image";
 import styles from "./readHeader.module.css";
 import HeaderModal from "../modal/HeaderModal";
-import HeaderToggle from "./toggle/headerToggle";
-import Button from "../button/Button";
+import ReadModeToggle from "./toggle/ReadModeToggle";
 import EditableDocumentTitle from "./EditableDocumentTitle";
+import type { ReadMode } from "@/app/hooks/useReadMode";
 
 interface ReadHeaderProps {
   fileName: string;
@@ -14,8 +14,10 @@ interface ReadHeaderProps {
   totalPages: number;
   onPageChange: (page: number) => void;
   onToggleSidebar: () => void;
-  filterMode: "all" | "korean" | "english";
-  onFilterChange: (mode: "all" | "korean" | "english") => void;
+  isSidebarOpen: boolean;
+  sidebarToggleRef?: React.Ref<HTMLButtonElement>;
+  readMode: ReadMode;
+  onReadModeChange: (mode: ReadMode) => void;
   /** 0~1, 본문 세로 스크롤 기준 현재 읽기 위치 */
   readingScrollFraction?: number;
   /** 화면 상단 기준 현재 문장 순번(1-based) · 전체 문장 수 */
@@ -29,8 +31,10 @@ export default function ReadHeader({
   currentPage,
   totalPages,
   onToggleSidebar,
-  filterMode,
-  onFilterChange,
+  isSidebarOpen,
+  sidebarToggleRef,
+  readMode,
+  onReadModeChange,
   readingScrollFraction = 0,
   readingSentenceLabel,
   onRenameTitle,
@@ -42,14 +46,24 @@ export default function ReadHeader({
     <header className={styles.header}>
       <div className={styles.container}>
         <Link href={"/"} className={styles.link}>
-          <Image src="/svglogo.svg" alt="ScholarDot" width={180} height={60} />
+          <Image
+            src="/svglogo.svg"
+            alt="ScholarDot"
+            width={180}
+            height={60}
+            className={styles.logoImage}
+          />
         </Link>
         <div className={styles.readHeaderLeftControls}>
-          <Button
+          <button
+            ref={sidebarToggleRef}
+            type="button"
             className={styles.readHeaderUserImageButton}
-            onClick={onToggleSidebar}>
-            <Image src="/slide.svg" alt="slide" width={24} height={24} />
-          </Button>
+            onClick={onToggleSidebar}
+            aria-label={isSidebarOpen ? "사이드바 닫기" : "사이드바 열기"}
+            aria-expanded={isSidebarOpen}>
+            <Image src="/slide.svg" alt="" width={24} height={24} />
+          </button>
           <div
             className={styles.readHeaderPageNumber}
             role="status"
@@ -94,9 +108,9 @@ export default function ReadHeader({
         </div>
         <EditableDocumentTitle title={fileName} onRename={onRenameTitle} />
         <div className={styles.readHeaderRightSection}>
-          <HeaderToggle
-            filterMode={filterMode}
-            onFilterChange={onFilterChange}
+          <ReadModeToggle
+            readMode={readMode}
+            onReadModeChange={onReadModeChange}
           />
           <HeaderModal isReadHeader={true} className={styles.readHeaderModal} />
         </div>

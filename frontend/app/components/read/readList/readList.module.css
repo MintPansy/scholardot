@@ -4,11 +4,13 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh; /* 태블릿 브라우저의 주소창 높이를 제외 */
   background: #ffffff;
   overflow: hidden;
 }
 
 .content {
+  position: relative; /* 태블릿에서 겹쳐 띄우는 사이드바의 기준 */
   display: flex;
   flex: 1;
   overflow: hidden;
@@ -300,7 +302,8 @@
 .docUnitId {
   position: relative;
   display: flex;
-  width: calc(100% - var(--sidebar-width));
+  flex: 1;
+  min-width: 0;
   flex-direction: column;
   gap: 0;                  /* gap 제거 → docUnitWrapper로 간격 제어 */
   padding-top: 36px;
@@ -878,19 +881,44 @@
 }
 
 /* ==================== Responsive ==================== */
+/* 태블릿 이하 — useMediaQuery.ts의 TABLET_QUERY와 같은 값 */
+@media (max-width: 1024px) {
+  .container {
+    --sidebar-width: 280px;
+  }
+
+  /* hydration 전에는 서버가 그린 고정 사이드바를 숨겨 깜빡임을 막는다 */
+  .sidebar:not(.sidebarOverlay) {
+    display: none;
+  }
+
+  .sidebarOverlay {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 80;
+    max-width: 85%;
+    box-shadow: 4px 0 20px rgba(15, 23, 42, 0.18);
+  }
+
+  .sidebarBackdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 75;
+    background: rgba(15, 23, 42, 0.2);
+  }
+
+  /* 여백은 최소 40px, 한 줄이 800px보다 길어지지 않게 */
+  .docUnitId {
+    padding-inline: max(40px, calc((100% - 800px) / 2));
+  }
+}
+
 @media (max-width: 640px) {
   .container {
-    --sidebar-width: 170px;
     --search-wrap-height: 56px;
   }
 
-  .sidebar {
-    width: 170px;
-    padding-inline: 8px;
-  }
-
   .docUnitId {
-    width: calc(100% - 170px);
     padding-inline: 20px;
   }
 

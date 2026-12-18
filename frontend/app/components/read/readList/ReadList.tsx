@@ -4,6 +4,8 @@ import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import ReadHeader from "../../header/ReadHeader";
 import styles from "./readList.module.css";
 import { useClickOutSide } from "@/app/hooks/useClickOutSide";
+import { useReadMode, type ReadMode } from "@/app/hooks/useReadMode";
+import { TABLET_QUERY, useMediaQuery } from "@/app/hooks/useMediaQuery";
 import { useAccessTokenStore, useLoginStore } from "@/app/store/useLogin";
 import {
   getJSON,
@@ -356,11 +358,15 @@ export default function ReadList({
   );
 
   const [selectedPageIndex, setSelectedPageIndex] = useState(0);
-  const [showSidebar, setShowSidebar] = useState(true);
+  /** 태블릿 이하에서는 사이드바를 본문 위에 겹쳐 띄우고, 기본으로 닫아 둔다. */
+  const isTablet = useMediaQuery(TABLET_QUERY);
+  const [dockedSidebarOpen, setDockedSidebarOpen] = useState(true);
+  const [overlaySidebarOpen, setOverlaySidebarOpen] = useState(false);
+  const showSidebar = isTablet ? overlaySidebarOpen : dockedSidebarOpen;
+  const isOverlayVisible = isTablet && overlaySidebarOpen;
+  const sidebarToggleRef = useRef<HTMLButtonElement>(null);
   const [pdfModal, setPdfModal] = useState<{ pageNum: number } | null>(null);
-  const [filterMode, setFilterMode] = useState<"all" | "korean" | "english">(
-    "all"
-  );
+  const [readMode, setReadMode] = useReadMode();
   const [searchQuery, setSearchQuery] = useState("");
   const [searchMatchIdx, setSearchMatchIdx] = useState(-1);
   const getTranslatedDisplayText = useCallback(
@@ -874,10 +880,32 @@ export default function ReadList({
     [totalPages, scrollToPage]
   );
 
-  const handleToggleSidebar = () => setShowSidebar((prev) => !prev);
-  const handleFilterChange = (mode: "all" | "korean" | "english") => {
-    track({ name: "read_filter_change", filterMode: mode });
-    setFilterMode(mode);
+  const handleToggleSidebar = () => {
+    if (isTablet) setOverlaySidebarOpen((prev) => !prev);
+    else setDockedSidebarOpen((prev) => !prev);
+  };
+
+  // 겹쳐 띄운 사이드바는 Esc로 닫고, 포커스를 여는 버튼으로 되돌린다
+  useEffect(() => {
+    if (!isOverlayVisible || pdfModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOverlaySidebarOpen(false);
+      sidebarToggleRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOverlayVisible, pdfModal]);
+
+  const handleReadModeChange = (nextMode: ReadMode) => {
+    if (nextMode === readMode) return;
+    track({
+      name: "read_mode_change",
+      from: readMode,
+      to: nextMode,
+      documentId: documentId ?? undefined,
+    });
+    setReadMode(nextMode);
   };
 
   const notesByDocUnitId = useMemo(() => {
@@ -1073,7 +1101,7 @@ export default function ReadList({
   }, [fileName, documentId, selectedPageIndex]);
 
   // ─── 검색 이동 ───
-  /** 검색어가 포함된 data 인덱스 목록 (필터 모드 반영) */
+  /** 검색어가 포함된 data 인덱스 목록 (읽기 모드 반영) */
   const searchMatchItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return [];
@@ -1081,13 +1109,13 @@ export default function ReadList({
       const inSrc = (item.sourceText ?? "").toLowerCase().includes(q);
       const inTgt = getTranslatedDisplayText(item).toLowerCase().includes(q);
       const visible =
-        filterMode === "english" ? inSrc :
-        filterMode === "korean"  ? inTgt :
+        readMode === "source" ? inSrc :
+        readMode === "translation" ? inTgt :
         inSrc || inTgt;
       if (visible) acc.push(idx);
       return acc;
     }, []);
-  }, [searchQuery, data, filterMode, getTranslatedDisplayText]);
+  }, [searchQuery, data, readMode, getTranslatedDisplayText]);
 
   /** 검색어 바뀌면 위치 초기화 (Enter 전까지 스크롤 안 함) */
   useEffect(() => {
@@ -1217,8 +1245,10 @@ export default function ReadList({
         totalPages={totalPages}
         onPageChange={handlePageChange}
         onToggleSidebar={handleToggleSidebar}
-        filterMode={filterMode}
-        onFilterChange={handleFilterChange}
+        isSidebarOpen={showSidebar}
+        sidebarToggleRef={sidebarToggleRef}
+        readMode={readMode}
+        onReadModeChange={handleReadModeChange}
         readingScrollFraction={readingViewport.fraction}
         readingSentenceLabel={
           readingViewport.totalSentences > 0
@@ -1232,8 +1262,19 @@ export default function ReadList({
         error={contentSummaryError}
       />
       <div className={styles.content}>
+        {isOverlayVisible && (
+          <div
+            className={styles.sidebarBackdrop}
+            onClick={() => setOverlaySidebarOpen(false)}
+            aria-hidden
+          />
+        )}
         {showSidebar && (
-          <aside className={styles.sidebar}>
+          <aside
+            className={`${styles.sidebar} ${
+              isTablet ? styles.sidebarOverlay : ""
+            }`}
+            aria-label="페이지 목록과 읽기 도구">
             <ul className={styles.pageList}>
               {Array.from({ length: totalPages }, (_, index) => (
                 <li key={index} className={styles.pageListItem}>
@@ -1357,7 +1398,10 @@ export default function ReadList({
               <button
                 type="button"
                 className={styles.sidebarResumeButton}
-                onClick={jumpToSavedPosition}
+                onClick={() => {
+                  jumpToSavedPosition();
+                  setOverlaySidebarOpen(false);
+                }}
                 title="저장된 마지막 읽기 위치로 이동"
               >
                 마지막 위치 이어 읽기
@@ -1383,7 +1427,10 @@ export default function ReadList({
                   <li
                     key={key}
                     className={styles.reviewQueueItem}
-                    onClick={() => jumpToHighlight(key)}
+                    onClick={() => {
+                      jumpToHighlight(key);
+                      setOverlaySidebarOpen(false);
+                    }}
                     title="클릭하면 해당 문장으로 이동"
                   >
                     <span
@@ -1419,8 +1466,7 @@ export default function ReadList({
           ref={contentScrollRef}
           className={styles.docUnitId}
           role="region"
-          aria-label="문서 본문"
-          style={showSidebar ? {} : { width: "100%" }}>
+          aria-label="문서 본문">
           {data.map((item, index) => {
             const unitNotes = notesByDocUnitId.get(item.docUnitId) ?? [];
             const hasHighlight = unitNotes.some((n) => n.noteType === "HIGHLIGHT");
@@ -1476,7 +1522,7 @@ export default function ReadList({
                   )}
                 </div>
               )}
-              {filterMode === "all" && (
+              {readMode === "pair" && (
                 <>
                   <p
                     className={[
@@ -1537,7 +1583,7 @@ export default function ReadList({
                   </p>
                 </>
               )}
-              {filterMode === "english" && (
+              {readMode === "source" && (
                 <p
                   className={[
                     styles.sourceText,
@@ -1565,7 +1611,7 @@ export default function ReadList({
                   {renderMathContent(item.sourceText, isSearchActive)}
                 </p>
               )}
-              {filterMode === "korean" && (
+              {readMode === "translation" && (
                 <p
                   className={[
                     styles.translatedText,

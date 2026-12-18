@@ -21,10 +21,8 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  position: absolute;
-  left: 25%;
-  transform: translateX(-50%);
-  flex-shrink: 0;
+  flex: 1 0 0;
+  min-width: max-content;
 }
 
 .readProgressWrap {
@@ -74,7 +72,13 @@
   flex-shrink: 0;
 }
 
+.logoImage {
+  object-fit: cover;
+  object-position: left center;
+}
+
 .link {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -104,8 +108,10 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  margin-left: auto;
-  flex-shrink: 0;
+  /* 204px = 로고(180) + 간격(24). 좌우 폭을 맞춰 제목을 화면 가운데에 둔다 */
+  flex: 1 0 204px;
+  min-width: max-content;
+  justify-content: flex-end;
 }
 
 .readHeaderModal {
@@ -159,14 +165,12 @@
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: -0.02em;
-  flex: 1;
+  flex: 0 1 auto;
+  min-width: 0;
   text-align: center;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
   max-width: 300px;
 }
 
@@ -192,11 +196,8 @@
 }
 
 .readHeaderFileNameInput {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 360px;
-  max-width: calc(100vw - 32px);
+  flex: 0 1 360px;
+  min-width: 0;
   padding: 4px 10px;
   border: 2px solid #4787ff;
   border-radius: 8px;
@@ -224,15 +225,75 @@
   font-size: 0.95rem;
 }
 
-@media (max-width: 640px) {
+/* 1280px 전후 — 제목이 컨트롤 사이에서 지나치게 잘리지 않게 */
+@media (max-width: 1280px) {
   .readHeaderFileName {
-    font-size: 1.6rem;
-    max-width: 220px;
+    font-size: 1.5rem;
+  }
+}
+
+/* 태블릿 이하 — 로고는 아이콘만 남기고 제목에 자리를 준다 */
+@media (max-width: 1024px) {
+  .container {
+    padding: 12px 20px;
+    gap: 12px;
+  }
+
+  .logoImage {
+    width: 54px;
+    height: 44px;
+  }
+
+  .readHeaderLeftControls {
+    gap: 8px;
+    flex: 0 0 auto;
+  }
+
+  .readHeaderRightSection {
+    gap: 12px;
+    flex: 0 0 auto;
+  }
+
+  .readHeaderUserImageButton {
+    width: 44px;
+    height: 44px;
+  }
+
+  .readHeaderPageNumberUnit {
+    display: none;
+  }
+
+  .readProgressWrap {
+    min-width: 0;
+    width: 110px;
+  }
+
+  .readModeButton {
+    height: 40px;
+  }
+
+  .readHeaderFileName {
+    flex: 1 1 0;
+    max-width: none;
+    font-size: 1.125rem;
+    font-weight: 700;
   }
 
   .readHeaderFileNameInput {
-    width: 240px;
-    font-size: 1.05rem;
+    flex: 1 1 0;
+    font-size: 1rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .container {
+    flex-wrap: wrap;
+  }
+
+  .readHeaderFileName,
+  .readHeaderFileNameInput {
+    order: 1;
+    flex-basis: 100%;
   }
 }
 
@@ -279,9 +340,10 @@
   }
 }
 
-.readHeaderFileNameContainer {
+/* ==================== 읽기 모드 전환 ==================== */
+.readModeToggle {
   display: flex;
-  gap: 12px;
+  gap: 4px;
   border-radius: 10px;
   background: #f0f4fa;
   padding: 4px;
@@ -289,37 +351,52 @@
   margin-left: auto;
 }
 
-.readHeaderFileNameButtonActive {
+.readModeButton {
   display: flex;
-  padding: 0 12px;
-  border: none;
-  background-color: transparent;
-  cursor: pointer;
   justify-content: center;
   align-items: center;
-  border-radius: 8px;
-  background: #fff;
   height: 32px;
-  gap: 4px;
-
-  &:hover {
-    opacity: 0.5;
-  }
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #475569;
+  font-family: inherit;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.readHeaderFileNameButton {
-  display: flex;
-  padding: 0 12px;
-  border: none;
-  background-color: transparent;
-  cursor: pointer;
-  justify-content: center;
-  align-items: center;
-  border-radius: 8px;
-  height: 32px;
-  gap: 4px;
+.readModeButton:hover {
+  color: #0f172a;
+}
 
-  &:hover {
-    opacity: 0.5;
+.readModeButton:focus-visible {
+  outline: 2px solid #4787ff;
+  outline-offset: 2px;
+}
+
+.readModeButtonActive {
+  background: #fff;
+  color: #0f172a;
+  font-weight: 600;
+}
+
+@media (prefers-color-scheme: dark) {
+  .readModeToggle {
+    background: rgba(148, 163, 184, 0.16);
+  }
+
+  .readModeButton {
+    color: #cbd5e1;
+  }
+
+  .readModeButton:hover {
+    color: #fff;
+  }
+
+  .readModeButtonActive {
+    background: #334155;
+    color: #fff;
   }
 }
