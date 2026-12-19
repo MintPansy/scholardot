@@ -18,6 +18,7 @@
 | `read_results_view` | 「번역 결과 보기」 클릭 | `documentId` |
 | `read_open` | 읽기 화면 진입 | `source` (`newdocument` \| `library` \| `demo` \| `session`) |
 | `read_mode_change` | 읽기 모드 전환 (기존 `read_filter_change` 대체) | `from`, `to` (`translation` \| `source` \| `pair`), `documentId` |
+| `read_alt_language_open` | 번역·원문 중심 모드에서 다른 언어 펼치기 (접을 때는 기록하지 않음) | `mode` (`translation` \| `source`), `docUnitId` |
 | `read_page_change` | 읽기 페이지 이동 | `page`, `totalPages` |
 | `read_search` | 번역문 검색 (800ms 디바운스) | `queryLength` |
 | `read_highlight_save` | 하이라이트 저장 | `docUnitId` |

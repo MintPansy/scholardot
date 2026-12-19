@@ -45,6 +45,9 @@ import DocumentContentSummaryPanel, {
 import PdfPageThumbnail from "@/app/components/read/pdf/PdfPageThumbnail";
 import MixedTextWithMath from "@/app/components/read/MixedTextWithMath";
 import { LatexViewer } from "@/app/components/math";
+import ContinuousView from "./ContinuousView";
+import SentencePairView from "./SentencePairView";
+import type { SentenceLang, SentenceSide } from "./SentenceText";
 import { isDemoSessionClient } from "@/lib/authSession";
 import { track } from "@/lib/analytics";
 import { consumeReadEntrySource } from "@/lib/analyticsSession";
@@ -55,6 +58,8 @@ type TranslationPair = {
   translatedText: string;
   /** 백엔드·mock에서 오면 PDF 실제 페이지(1-based)와 사이드바가 일치 */
   sourcePage?: number;
+  /** 같은 값이면 같은 문단 (문단 묶음 렌더링용) */
+  paragraphIndex?: number;
 };
 type HighlightColor = "yellow" | "green" | "pink";
 
@@ -91,6 +96,8 @@ function normalizeTranslationPair(raw: unknown): TranslationPair | null {
     sourceText,
     translatedText,
     sourcePage: Number.isFinite(sourcePage) ? sourcePage : undefined,
+    paragraphIndex:
+      typeof obj.paragraphIndex === "number" ? obj.paragraphIndex : undefined,
   };
 }
 
@@ -107,6 +114,7 @@ function toTranslationPairList(raw: TranslatedDocumentUnit[]): TranslationPair[]
     sourceText: item.sourceText ?? "",
     translatedText: item.translatedText ?? "",
     sourcePage: item.sourcePage,
+    paragraphIndex: item.paragraphIndex,
   }));
 }
 
@@ -367,6 +375,10 @@ export default function ReadList({
   const sidebarToggleRef = useRef<HTMLButtonElement>(null);
   const [pdfModal, setPdfModal] = useState<{ pageNum: number } | null>(null);
   const [readMode, setReadMode] = useReadMode();
+  /** 번역·원문 중심 모드에서 다른 언어를 펼쳐 둔 문장 */
+  const [openAltIds, setOpenAltIds] = useState<ReadonlySet<number>>(
+    () => new Set()
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [searchMatchIdx, setSearchMatchIdx] = useState(-1);
   const getTranslatedDisplayText = useCallback(
@@ -383,7 +395,8 @@ export default function ReadList({
   const renderMathContent = useCallback(
     (
       text: string,
-      isSearchActive: boolean
+      isSearchActive: boolean,
+      markSearch = true
     ) => {
       if (isStructuredLatexDocument(text)) {
         return <LatexViewer source={text} />;
@@ -391,7 +404,7 @@ export default function ReadList({
       return (
         <MixedTextWithMath
           text={text}
-          searchQuery={searchQuery.trim() ? searchQuery : undefined}
+          searchQuery={markSearch && searchQuery.trim() ? searchQuery : undefined}
           isSearchActive={isSearchActive}
           markClassName={styles.highlight}
           markActiveClassName={styles.highlightActive}
@@ -906,6 +919,20 @@ export default function ReadList({
       documentId: documentId ?? undefined,
     });
     setReadMode(nextMode);
+    setOpenAltIds(new Set());
+  };
+
+  const handleToggleAlt = (docUnitId: number) => {
+    const willOpen = !openAltIds.has(docUnitId);
+    if (willOpen && readMode !== "pair") {
+      track({ name: "read_alt_language_open", mode: readMode, docUnitId });
+    }
+    setOpenAltIds((prev) => {
+      const next = new Set(prev);
+      if (willOpen) next.add(docUnitId);
+      else next.delete(docUnitId);
+      return next;
+    });
   };
 
   const notesByDocUnitId = useMemo(() => {
@@ -1184,9 +1211,17 @@ export default function ReadList({
 
   const jumpToHighlight = useCallback(
     (key: string) => {
-      const docUnitId = parseInt(key.split(":")[0], 10);
+      const [idPart, lang] = key.split(":");
+      const docUnitId = parseInt(idPart, 10);
       const idx = data.findIndex((item) => item.docUnitId === docUnitId);
       if (idx < 0) return;
+      // 현재 모드에서 숨겨진 언어에 칠한 형광펜이면 펼쳐서 보여 준다
+      const isHiddenLang =
+        (readMode === "translation" && lang === "en") ||
+        (readMode === "source" && lang === "ko");
+      if (isHiddenLang) {
+        setOpenAltIds((prev) => new Set(prev).add(docUnitId));
+      }
       const el = contentScrollRef.current;
       const ref = itemRefs.current[idx];
       if (!el || !ref) return;
@@ -1196,7 +1231,7 @@ export default function ReadList({
       el.scrollTo({ top: offset, behavior: "smooth" });
       setSelectedPageIndex(pageIndexFromDataIdx(idx));
     },
-    [data, pageIndexFromDataIdx]
+    [data, pageIndexFromDataIdx, readMode]
   );
 
   /** 헤더 제목 더블클릭 → 이름 변경. 실패하면 throw 해서 편집 상태를 유지한다. */
@@ -1232,6 +1267,26 @@ export default function ReadList({
     },
     [documentId, accessToken]
   );
+
+  const buildSentenceSide = (
+    item: TranslationPair,
+    lang: SentenceLang,
+    isSearchActive: boolean,
+    markSearch = true
+  ): SentenceSide => {
+    const key = sentenceKeyOf(item.docUnitId, lang);
+    const text = lang === "en" ? item.sourceText : getTranslatedDisplayText(item);
+    const highlight = highlightMap[key];
+    return {
+      lang,
+      content: renderMathContent(text, isSearchActive, markSearch),
+      highlightBackground: highlight
+        ? highlightColorToStyle(highlight.color)
+        : undefined,
+      onToggleHighlight: () => handleSentenceClick(key, text),
+      onContextMenu: (e) => handleSentenceContextMenu(e, key, text),
+    };
+  };
 
   // ─── 렌더링 ───
   return (
@@ -1484,6 +1539,8 @@ export default function ReadList({
                   createdAt: "",
                 }));
             const isSearchActive = searchMatchIdx >= 0 && searchMatchItems[searchMatchIdx] === index;
+            const mainLang: SentenceLang = readMode === "source" ? "en" : "ko";
+            const altLang: SentenceLang = mainLang === "en" ? "ko" : "en";
             return (
             <div
               key={item.docUnitId}
@@ -1492,6 +1549,7 @@ export default function ReadList({
               }}
               className={[
                 styles.docUnitWrapper,
+                readMode !== "pair" ? styles.continuousUnit : "",
                 hasHighlight ? styles.hasSavedHighlight : "",
               ].filter(Boolean).join(" ")}>
               {memos.length > 0 && (
@@ -1522,127 +1580,20 @@ export default function ReadList({
                   )}
                 </div>
               )}
-              {readMode === "pair" && (
-                <>
-                  <p
-                    className={[
-                      styles.sourceText,
-                      styles.interactiveSentence,
-                      highlightMap[sentenceKeyOf(item.docUnitId, "en")] ? styles.highlightedSentence : "",
-                    ].filter(Boolean).join(" ")}
-                    onClick={() => handleSentenceClick(sentenceKeyOf(item.docUnitId, "en"), item.sourceText)}
-                    onContextMenu={(e) =>
-                      handleSentenceContextMenu(
-                        e,
-                        sentenceKeyOf(item.docUnitId, "en"),
-                        item.sourceText
-                      )
-                    }
-                    style={
-                      highlightMap[sentenceKeyOf(item.docUnitId, "en")]
-                        ? {
-                            backgroundColor: highlightColorToStyle(
-                              highlightMap[sentenceKeyOf(item.docUnitId, "en")].color
-                            ),
-                          }
-                        : undefined
-                    }
-                  >
-                    {renderMathContent(item.sourceText, isSearchActive)}
-                  </p>
-                  <p
-                    className={[
-                      styles.translatedText,
-                      styles.interactiveSentence,
-                      highlightMap[sentenceKeyOf(item.docUnitId, "ko")] ? styles.highlightedSentence : "",
-                    ].filter(Boolean).join(" ")}
-                    onClick={() =>
-                      handleSentenceClick(
-                        sentenceKeyOf(item.docUnitId, "ko"),
-                        getTranslatedDisplayText(item)
-                      )
-                    }
-                    onContextMenu={(e) =>
-                      handleSentenceContextMenu(
-                        e,
-                        sentenceKeyOf(item.docUnitId, "ko"),
-                        getTranslatedDisplayText(item)
-                      )
-                    }
-                    style={
-                      highlightMap[sentenceKeyOf(item.docUnitId, "ko")]
-                        ? {
-                            backgroundColor: highlightColorToStyle(
-                              highlightMap[sentenceKeyOf(item.docUnitId, "ko")].color
-                            ),
-                          }
-                        : undefined
-                    }
-                  >
-                    {renderMathContent(getTranslatedDisplayText(item), isSearchActive)}
-                  </p>
-                </>
-              )}
-              {readMode === "source" && (
-                <p
-                  className={[
-                    styles.sourceText,
-                    styles.interactiveSentence,
-                    highlightMap[sentenceKeyOf(item.docUnitId, "en")] ? styles.highlightedSentence : "",
-                  ].filter(Boolean).join(" ")}
-                  onClick={() => handleSentenceClick(sentenceKeyOf(item.docUnitId, "en"), item.sourceText)}
-                  onContextMenu={(e) =>
-                    handleSentenceContextMenu(
-                      e,
-                      sentenceKeyOf(item.docUnitId, "en"),
-                      item.sourceText
-                    )
-                  }
-                  style={
-                    highlightMap[sentenceKeyOf(item.docUnitId, "en")]
-                      ? {
-                          backgroundColor: highlightColorToStyle(
-                            highlightMap[sentenceKeyOf(item.docUnitId, "en")].color
-                          ),
-                        }
-                      : undefined
-                  }
-                >
-                  {renderMathContent(item.sourceText, isSearchActive)}
-                </p>
-              )}
-              {readMode === "translation" && (
-                <p
-                  className={[
-                    styles.translatedText,
-                    styles.interactiveSentence,
-                    highlightMap[sentenceKeyOf(item.docUnitId, "ko")] ? styles.highlightedSentence : "",
-                  ].filter(Boolean).join(" ")}
-                  onClick={() =>
-                    handleSentenceClick(
-                      sentenceKeyOf(item.docUnitId, "ko"),
-                      getTranslatedDisplayText(item)
-                    )
-                  }
-                  onContextMenu={(e) =>
-                    handleSentenceContextMenu(
-                      e,
-                      sentenceKeyOf(item.docUnitId, "ko"),
-                      getTranslatedDisplayText(item)
-                    )
-                  }
-                  style={
-                    highlightMap[sentenceKeyOf(item.docUnitId, "ko")]
-                      ? {
-                          backgroundColor: highlightColorToStyle(
-                            highlightMap[sentenceKeyOf(item.docUnitId, "ko")].color
-                          ),
-                        }
-                      : undefined
-                  }
-                >
-                  {renderMathContent(getTranslatedDisplayText(item), isSearchActive)}
-                </p>
+              {readMode === "pair" ? (
+                <SentencePairView
+                  source={buildSentenceSide(item, "en", isSearchActive)}
+                  translation={buildSentenceSide(item, "ko", isSearchActive)}
+                />
+              ) : (
+                <ContinuousView
+                  docUnitId={item.docUnitId}
+                  main={buildSentenceSide(item, mainLang, isSearchActive)}
+                  // 검색 결과 수에는 본문 언어만 들어가므로 펼친 쪽은 검색어를 표시하지 않는다
+                  alt={buildSentenceSide(item, altLang, false, false)}
+                  isAltOpen={openAltIds.has(item.docUnitId)}
+                  onToggleAlt={() => handleToggleAlt(item.docUnitId)}
+                />
               )}
             </div>
           );

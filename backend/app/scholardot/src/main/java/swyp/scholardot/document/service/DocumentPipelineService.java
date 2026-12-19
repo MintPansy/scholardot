@@ -12,7 +12,8 @@ import swyp.scholardot.doc_units.enums.UnitStatus;
 import swyp.scholardot.doc_units.enums.UnitType;
 import swyp.scholardot.doc_units.translation.DocUnitTranslation;
 import swyp.scholardot.doc_units.translation.DocUnitTranslationRepository;
-import swyp.scholardot.document.util.PdfExtractTextNormalizer;
+import swyp.scholardot.document.util.SentenceSplitter;
+import swyp.scholardot.document.util.SentenceSplitter.SourceSentence;
 import swyp.scholardot.translator.OpenAiTranslator;
 import swyp.scholardot.translator.dto.OpenAiTranslationDto.TranslationPair;
 
@@ -55,7 +56,8 @@ public class DocumentPipelineService {
     try {
       // Step 1: 페이지별 텍스트 추출
       log.info("[Step 1/3] documentId {} - PDF 페이지별 추출 시작", documentId);
-      List<String> pageTexts = pdfTextExtractService.extractTextByPages(documentId);
+      List<String> markedPageTexts = pdfTextExtractService.extractMarkedTextByPages(documentId);
+      List<String> pageTexts = markedPageTexts.stream().map(SentenceSplitter::removeMarks).toList();
       log.info("[Step 1/3] documentId {} - 페이지 수={}", documentId, pageTexts.size());
       // 업로드 시 페이지 수 계산에 실패했거나 이전 버전에서 올린 문서도 여기서 채운다 (문서함 「Np」 표시용)
       try {
@@ -64,17 +66,9 @@ public class DocumentPipelineService {
         log.warn("documentId {} - totalPages 기록 실패(파이프라인은 계속): {}", documentId, e.getMessage());
       }
 
-      // Step 2: 페이지 단위 문장 분할 + sourcePage 부여
-      List<String> sentences = new ArrayList<>();
-      List<Integer> sourcePages = new ArrayList<>();
-      for (int p = 0; p < pageTexts.size(); p++) {
-        int pageNum = p + 1;
-        for (String s : splitToSentences(pageTexts.get(p))) {
-          sentences.add(s);
-          sourcePages.add(pageNum);
-        }
-      }
-      log.info("[Step 2/4] documentId {} - 문장 수={} (페이지 매핑 포함)", documentId, sentences.size());
+      // Step 2: 페이지 단위 문장 분할 + sourcePage·paragraphIndex 부여
+      List<SourceSentence> sentences = SentenceSplitter.split(markedPageTexts);
+      log.info("[Step 2/4] documentId {} - 문장 수={} (페이지·문단 매핑 포함)", documentId, sentences.size());
 
       // Step 2.5: Figure/Table 캡션·페이지 추출 (번역과 독립 — 대기 중에도 조회 가능)
       log.info("[Step 2.5/4] documentId {} - Figure/Table asset extract start", documentId);
@@ -84,7 +78,7 @@ public class DocumentPipelineService {
       // Step 3: doc_units 저장 및 배치 번역
       log.info("[Step 3/4] documentId {} - pre-save doc_units and batch translation start. Overwrite={}", documentId,
           overwrite);
-      processTranslationInBatches(documentId, sentences, sourcePages, DEFAULT_TARGET_LANG, overwrite, batchSize);
+      processTranslationInBatches(documentId, sentences, DEFAULT_TARGET_LANG, overwrite, batchSize);
       log.info("[Step 3/4] documentId {} - pre-save doc_units and batch translation done", documentId);
 
       log.info("[Step 4/4] documentId {} - content summary generation start", documentId);
@@ -152,73 +146,17 @@ public class DocumentPipelineService {
     log.info("saveTranslationsAndDocUnits done: documentId {}", documentId);
   }
 
-  private List<String> splitToSentences(String rawText) {
-    if (rawText == null || rawText.isBlank()) {
-      return Collections.emptyList();
-    }
-
-    String normalized = rawText.replace("\r\n", "\n").replace("\r", "\n");
-
-    // Merge hard line breaks inside paragraphs to avoid splitting mid-sentence.
-    StringBuilder merged = new StringBuilder(normalized.length());
-    String[] lines = normalized.split("\n");
-    for (int i = 0; i < lines.length; i++) {
-      String line = lines[i].trim();
-      if (line.isEmpty()) {
-        continue;
-      }
-
-      // Handle hyphenated line breaks: "exam-" + "ple" -> "example"
-      if (line.endsWith("-") && i + 1 < lines.length) {
-        String next = lines[i + 1].trim();
-        if (!next.isEmpty()) {
-          merged.append(line, 0, line.length() - 1);
-          continue;
-        }
-      }
-
-      merged.append(line);
-
-      // If line does not look like a sentence end, join with space.
-      char last = line.charAt(line.length() - 1);
-      if (last == '.' || last == '!' || last == '?' || last == '"' || last == '\'' || last == ')') {
-        merged.append(' ');
-      } else {
-        merged.append(' ');
-      }
-    }
-
-    String mergedText = merged.toString().replaceAll("\\s+", " ").trim();
-    if (mergedText.isEmpty()) {
-      return Collections.emptyList();
-    }
-
-    // Simple sentence split for English text.
-    List<String> sentences = new ArrayList<>();
-    String[] parts = mergedText.split("(?<=[.!?])\\s+");
-    for (String part : parts) {
-      String s = part.trim();
-      if (!s.isEmpty()) {
-        sentences.add(PdfExtractTextNormalizer.normalize(s));
-      }
-    }
-    return sentences;
-  }
-
   private void processTranslationInBatches(
       Long documentId,
-      List<String> sentences,
-      List<Integer> sourcePages,
+      List<SourceSentence> sourceSentences,
       String targetLang,
       boolean overwrite,
       int batchSize) {
-    if (CollectionUtils.isEmpty(sentences)) {
+    if (CollectionUtils.isEmpty(sourceSentences)) {
       log.warn("documentId {} - no sentences after split. abort.", documentId);
       return;
     }
-    if (sentences.size() != sourcePages.size()) {
-      throw new IllegalStateException("sentences and sourcePages size mismatch for documentId " + documentId);
-    }
+    List<String> sentences = sourceSentences.stream().map(SourceSentence::text).toList();
 
     if (overwrite) {
       log.info("documentId {} - Overwrite enabled: deleting existing doc_units and doc_unit_translations.", documentId);
@@ -238,7 +176,8 @@ public class DocumentPipelineService {
           .status(UnitStatus.TRANSLATING)
           .unitType(UnitType.SENTENCE)
           .orderInDoc(orderInDoc++)
-          .sourcePage(sourcePages.get(i))
+          .sourcePage(sourceSentences.get(i).page())
+          .paragraphIndex(sourceSentences.get(i).paragraphIndex())
           .build();
       newDocUnits.add(docUnit);
     }
@@ -350,6 +289,7 @@ public class DocumentPipelineService {
             .sourceText(docUnit.getSourceText())
             .translatedText(translatedTextMap.getOrDefault(docUnit.getId(), ""))
             .sourcePage(docUnit.getSourcePage() != null ? docUnit.getSourcePage() : 1)
+            .paragraphIndex(docUnit.getParagraphIndex())
             .build())
         .collect(Collectors.toList());
   }

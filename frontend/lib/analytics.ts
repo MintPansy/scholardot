@@ -11,6 +11,7 @@ export type ReadEntrySource = "newdocument" | "library" | "demo" | "session";
 
 export type AnalyticsEvent =
   | { name: "read_mode_change"; from: ReadMode; to: ReadMode; documentId?: string | number }
+  | { name: "read_alt_language_open"; mode: Exclude<ReadMode, "pair">; docUnitId: number }
   | { name: "read_page_change"; page: number; totalPages: number }
   | { name: "read_search"; queryLength: number }
   | { name: "read_highlight_save"; docUnitId: number }

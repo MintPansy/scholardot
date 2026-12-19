@@ -59,6 +59,8 @@ export interface TranslatedDocumentUnit {
   sourceText: string;
   translatedText: string;
   sourcePage?: number;
+  /** 문서 전체 기준 0-based 문단 번호. 이전에 처리한 문서에는 없음 */
+  paragraphIndex?: number;
 }
 
 function normalizeTranslatedUnit(raw: unknown): TranslatedDocumentUnit | null {
@@ -87,6 +89,8 @@ function normalizeTranslatedUnit(raw: unknown): TranslatedDocumentUnit | null {
     sourceText,
     translatedText,
     sourcePage: Number.isFinite(sourcePage) ? sourcePage : undefined,
+    paragraphIndex:
+      typeof obj.paragraphIndex === "number" ? obj.paragraphIndex : undefined,
   };
 }
 
@@ -333,14 +337,6 @@ export interface PageStructureStats {
   imageCount: number;
 }
 
-export interface DocumentComplexityScore {
-  score: number;
-  averageParagraphLength: number;
-  mathContribution: number;
-  imageContribution: number;
-  lengthContribution: number;
-}
-
 export interface DocumentStructureAnalysis {
   pageCount: number;
   sentenceCount: number;
@@ -350,8 +346,6 @@ export interface DocumentStructureAnalysis {
   pages: PageStructureStats[];
   /** 예상 읽기 시간(분). 구버전 백엔드 응답에는 없을 수 있음 */
   estimatedReadingMinutes?: number;
-  /** 복잡도 점수 v1 — 상세 분석에서 참고용으로만 표시 */
-  complexity?: DocumentComplexityScore;
 }
 
 export const getDocumentStructureAnalysis = async (

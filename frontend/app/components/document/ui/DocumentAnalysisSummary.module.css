@@ -93,71 +93,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.complexityCard {
-  border: 1px solid #c7d2fe;
-  border-radius: 12px;
-  padding: 14px 16px;
-  background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
-  margin-bottom: 14px;
-}
-
-.complexityMain {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 6px;
-}
-
-.complexityLabel {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: #334155;
-}
-
-.complexityScore {
-  font-size: 1.75rem;
-  font-weight: 800;
-  color: #1e3a8a;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.03em;
-}
-
-.complexityMeta {
-  font-size: 0.78rem;
-  color: #64748b;
-  margin-bottom: 10px;
-}
-
-.complexityBreakdown {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-
-.breakdownItem {
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  padding: 8px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.breakdownLabel {
-  font-size: 0.68rem;
-  font-weight: 600;
-  color: #94a3b8;
-}
-
-.breakdownVal {
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: #0f172a;
-  font-variant-numeric: tabular-nums;
-}
-
 .pageTableWrap {
   border: 1px solid #e2e8f0;
   border-radius: 10px;
@@ -209,12 +144,6 @@
 
 .table tbody tr:hover td {
   background: #f8fbff;
-}
-
-@media (max-width: 640px) {
-  .complexityBreakdown {
-    grid-template-columns: 1fr;
-  }
 }
 
 /* ── 접힘 요약 줄 (12/17: 기본 접힘 토글) ── */
@@ -292,18 +221,6 @@
 
 .detail .pageTableWrap {
   margin-bottom: 14px;
-}
-
-.referenceTag {
-  display: inline-block;
-  margin-left: 4px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: #e2e8f0;
-  font-size: 0.68rem;
-  font-weight: 600;
-  color: #64748b;
-  vertical-align: middle;
 }
 
 @media (prefers-reduced-motion: reduce) {

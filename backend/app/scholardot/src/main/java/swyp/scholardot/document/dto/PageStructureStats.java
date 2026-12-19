@@ -17,7 +17,7 @@ public class PageStructureStats {
     /** 해당 페이지에 매핑된 문장(doc_unit) 수 */
     private int sentenceCount;
     /**
-     * 페이지 텍스트 기준 문단 수(빈 줄 2회 이상으로 구분된 블록; 빈 페이지는 0).
+     * 이 페이지에서 시작한 문단 수(들여쓰기·줄간격 기준; 빈 페이지는 0)
      */
     private int paragraphCount;
     /** 해당 페이지 문장들에 포함된 LaTeX 수식 구간 수(프론트 KaTeX 분리 규칙과 동일) */

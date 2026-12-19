@@ -351,47 +351,56 @@ function isMathLine(line: string): boolean {
   return mathSignals >= 6;
 }
 
+const GLUED_CAPITAL_WORD_RE =
+  /([a-z]{2}|[A-Z]{2})(The|This|These|Those|That|We|Our|However|Therefore|Moreover|Furthermore)(?![A-Za-z])/g;
+const LABEL_NUMBER_RE =
+  /\b(Tables?|Figures?|Figs?|Sections?|Equations?|Eqs?|Chapters?|Algorithms?|Appendix|Theorem|Lemma|Definition|in|of|and|to|from|with)(\d)/gi;
+const NUMBER_WORD_RE = /(\d)(and|or|of|in|to|for|from|with|the|is|are|was|were|on|by)\b/g;
+
+/** 일반 영어 단어로 보기 어려운 길이의 알파벳 덩어리 */
+const GLUED_WORDS_RE = /[a-zA-Z]{20,}/g;
+
+const GLUE_KEYWORDS =
+  "with|where|that|this|the|for|from|into|upon|each|such|also|both|then|when|thus|than";
+const BEFORE_KEYWORD_RE = new RegExp(`([a-zA-Z])(${GLUE_KEYWORDS})`, "gi");
+const AFTER_KEYWORD_RE = new RegExp(`(${GLUE_KEYWORDS})([a-zA-Z])`, "gi");
+
+function splitGluedWords(chunk: string): string {
+  let s = chunk;
+  // 키워드가 이어진 경우("withthe")를 위해 2회 반복
+  for (let pass = 0; pass < 2; pass++) {
+    s = s.replace(BEFORE_KEYWORD_RE, "$1 $2").replace(AFTER_KEYWORD_RE, "$1 $2");
+  }
+  return s;
+}
+
 /**
  * 단일 줄 텍스트에 spacing 보정을 적용합니다.
  * 수식 줄이 아닌 순수 텍스트에만 호출됩니다.
  */
 function fixLineText(s: string): string {
-  // ── 1. 소문자 → 대문자 경계 ──────────────────────────────
-  s = s.replace(/([a-z])([A-Z])/g, "$1 $2");
+  // ── 1. 붙어 버린 문장 첫 단어: "modelThe" → "model The" ───
+  //    KaTeX, PubMed, GPUs 같은 이름은 건드리지 않도록 정해진 단어에만 적용
+  s = s.replace(GLUED_CAPITAL_WORD_RE, "$1 $2");
 
-  // ── 2. 연속 대문자 → 새 단어 (약어 뒤) ──────────────────
-  s = s.replace(/([A-Z]{2,})([A-Z][a-z])/g, "$1 $2");
+  // ── 2. 붙어 버린 숫자: "Table1" → "Table 1", "2020and" → "2020 and" ─
+  //    F1, A100, BM25 같은 표기는 유지
+  s = s.replace(LABEL_NUMBER_RE, "$1 $2");
+  s = s.replace(NUMBER_WORD_RE, "$1 $2");
 
-  // ── 3. 문자 ↔ 숫자 (단독 포함, 사용자 요청 강화) ─────────
-  s = s.replace(/([a-zA-Z])(\d)/g, "$1 $2");
-  s = s.replace(/(\d)([a-zA-Z])/g, "$1 $2");
-
-  // ── 4. 괄호 앞뒤 ─────────────────────────────────────────
+  // ── 3. 괄호 앞뒤 ─────────────────────────────────────────
   s = s.replace(/([a-zA-Z])\(/g, "$1 (");
   s = s.replace(/\)([a-zA-Z])/g, ") $1");
 
-  // ── 5. 쉼표 뒤 공백 ──────────────────────────────────────
-  s = s.replace(/,([a-zA-Z\d])/g, ", $1");
+  // ── 4. 쉼표 뒤 공백 (12,000 같은 천 단위 구분은 유지) ────
+  s = s.replace(/,(?!(?<=\d,)\d{3}(?!\d))([a-zA-Z\d])/g, ", $1");
 
-  // ── 6. 접속사·전치사 단어 복구 ───────────────────────────
-  //    2회 반복으로 연쇄 키워드 처리
+  // ── 5. 공백이 사라져 붙어 버린 단어 복구 ─────────────────
   //    "statewiththeinitialcondition" → "state with the initial condition"
-  //    Pass 1: "statewiththei" → "state withthei"
-  //    Pass 2: "state withthei" → "state with thei"
-  for (let _pass = 0; _pass < 2; _pass++) {
-    // 키워드 앞 분리 (preceding text 와 분리) — and/or 는 오탐 위험으로 제외
-    s = s.replace(
-      /([a-zA-Z])(with|where|that|this|the|for|from|into|upon|each|such|also|both|then|when|thus|than)/gi,
-      "$1 $2"
-    );
-    // 키워드 뒤 분리 — and/or 포함
-    s = s.replace(
-      /(with|where|that|this|the|for|from|into|upon|each|such|also|both|then|when|thus|than|and|or)([a-zA-Z])/gi,
-      "$1 $2"
-    );
-  }
+  //    정상 단어(original, their, performs)를 쪼개지 않도록 긴 덩어리에만 적용
+  s = s.replace(GLUED_WORDS_RE, splitGluedWords);
 
-  // ── 7. 수식 기호 주변 공백 ────────────────────────────────
+  // ── 6. 수식 기호 주변 공백 ────────────────────────────────
   //    | 기호
   s = s.replace(/([a-zA-Z\d])\|/g, "$1 |");
   s = s.replace(/\|([a-zA-Z\d])/g, "| $1");
@@ -412,12 +421,12 @@ function fixLineText(s: string): string {
   s = s.replace(/([a-zA-Z\d])=(?![=><])/g, "$1 =");
   s = s.replace(/(?<![<>!=])=([a-zA-Z\d])/g, "= $1");
 
-  // ── 8. 노이즈 제거: 단독 ^ 기호 ──────────────────────────
+  // ── 7. 노이즈 제거: 단독 ^ 기호 ──────────────────────────
   //    PDF에서 상첨자가 ^ 로 남는 경우 제거
   s = s.replace(/(^|\s)\^(\s|$)/gm, "$1$2");
   s = s.replace(/\s\^(?=\s)/g, " ");
 
-  // ── 9. 중복 공백 제거 ─────────────────────────────────────
+  // ── 8. 중복 공백 제거 ─────────────────────────────────────
   s = s.replace(/[ \t]{2,}/g, " ").trim();
 
   return s;

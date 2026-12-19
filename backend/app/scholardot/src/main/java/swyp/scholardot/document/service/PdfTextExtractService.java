@@ -14,10 +14,12 @@ import org.springframework.stereotype.Service;
 import swyp.scholardot.document.exception.DocumentNotFoundException;
 import swyp.scholardot.document.exception.PdfParseException;
 import swyp.scholardot.document.exception.StorageDownloadException;
+import swyp.scholardot.document.util.SentenceSplitter;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 // Files, Path, StandardCopyOption은 더 이상 필요 없으므로 제거 (혹시 이전 코드에 있었다면)
 
@@ -88,19 +90,13 @@ public class PdfTextExtractService {
 
     /**
      * 페이지별로 텍스트를 추출합니다 (순서는 1페이지부터).
+     * 들여쓰기·줄간격으로 감지한 문단 시작 위치에 {@link SentenceSplitter#PARAGRAPH_MARK}를 넣습니다.
      */
-    public List<String> extractTextByPages(Long documentId) {
+    public List<String> extractMarkedTextByPages(Long documentId) {
         log.info("documentId {} - PDF 페이지별 텍스트 추출 시작", documentId);
         try (InputStream inputStream = documentDownloadService.downloadOriginalPdf(documentId)) {
             try (PDDocument document = Loader.loadPDF(inputStream.readAllBytes())) {
-                int total = document.getNumberOfPages();
-                PDFTextStripper stripper = new PDFTextStripper();
-                List<String> pages = new ArrayList<>(total);
-                for (int i = 1; i <= total; i++) {
-                    stripper.setStartPage(i);
-                    stripper.setEndPage(i);
-                    pages.add(stripper.getText(document));
-                }
+                List<String> pages = extractMarkedPages(document);
                 log.info("documentId {} - 페이지별 추출 완료. pages={}", documentId, pages.size());
                 return pages;
             }
@@ -113,21 +109,32 @@ public class PdfTextExtractService {
         }
     }
 
+    static List<String> extractMarkedPages(PDDocument document) throws IOException {
+        int total = document.getNumberOfPages();
+        PDFTextStripper stripper = new PDFTextStripper();
+        stripper.setParagraphStart(SentenceSplitter.PARAGRAPH_MARK);
+        List<String> pages = new ArrayList<>(total);
+        for (int i = 1; i <= total; i++) {
+            stripper.setStartPage(i);
+            stripper.setEndPage(i);
+            pages.add(stripper.getText(document));
+        }
+        return pages;
+    }
+
     /**
-     * 페이지별 문단 수(빈 줄 2회 이상으로 구분된 블록), 래스터 이미지(PDImageXObject) 수를 한 번의 PDF 로드로 계산합니다.
+     * 페이지별 문단 수({@link SentenceSplitter} 기준, 여러 쪽에 걸친 문단은 시작한 쪽에서만 집계), 래스터 이미지(PDImageXObject) 수를 한 번의 PDF 로드로 계산합니다.
      */
     public PdfPageLayout extractPageLayout(Long documentId) {
         log.info("documentId {} - PDF 페이지 레이아웃(문단/이미지) 분석", documentId);
         try (InputStream inputStream = documentDownloadService.downloadOriginalPdf(documentId)) {
             try (PDDocument document = Loader.loadPDF(inputStream.readAllBytes())) {
                 int total = document.getNumberOfPages();
-                PDFTextStripper stripper = new PDFTextStripper();
-                List<Integer> paragraphs = new ArrayList<>(total);
+                List<String> markedPages = extractMarkedPages(document);
+                List<Integer> paragraphs = countParagraphsByPage(markedPages);
                 List<Integer> images = new ArrayList<>(total);
                 for (int i = 1; i <= total; i++) {
-                    stripper.setStartPage(i);
-                    stripper.setEndPage(i);
-                    String pageText = stripper.getText(document);
+                    String pageText = markedPages.get(i - 1);
                     if (log.isDebugEnabled() && pageText != null) {
                         String oneLine = pageText.replace('\n', ' ').trim();
                         log.debug(
@@ -138,7 +145,6 @@ public class PdfTextExtractService {
                                 oneLine.length() > 240 ? oneLine.substring(0, 240) + "…" : oneLine
                         );
                     }
-                    paragraphs.add(countParagraphsInPageText(pageText));
                     PDPage page = document.getPage(i - 1);
                     images.add(countImagesOnPage(page));
                 }
@@ -177,19 +183,16 @@ public class PdfTextExtractService {
         }
     }
 
-    static int countParagraphsInPageText(String pageText) {
-        if (pageText == null || pageText.isBlank()) {
-            return 0;
-        }
-        String t = pageText.trim();
-        String[] blocks = t.split("(?:\\r\\n|\\r|\\n){2,}");
-        int c = 0;
-        for (String b : blocks) {
-            if (!b.trim().isEmpty()) {
-                c++;
+    static List<Integer> countParagraphsByPage(List<String> markedPages) {
+        List<Integer> counts = new ArrayList<>(Collections.nCopies(markedPages.size(), 0));
+        int last = -1;
+        for (SentenceSplitter.SourceSentence s : SentenceSplitter.split(markedPages)) {
+            if (s.paragraphIndex() != last) {
+                counts.set(s.page() - 1, counts.get(s.page() - 1) + 1);
+                last = s.paragraphIndex();
             }
         }
-        return Math.max(c, 1);
+        return counts;
     }
 
     private static int countImagesOnPage(PDPage page) {

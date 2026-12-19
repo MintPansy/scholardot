@@ -7,10 +7,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import swyp.scholardot.doc_units.docUnits.docUnitsEntity;
 import swyp.scholardot.doc_units.docUnits.docUnitsRepository;
-import swyp.scholardot.document.dto.DocumentComplexityScore;
 import swyp.scholardot.document.dto.DocumentStructureAnalysisResponse;
 import swyp.scholardot.document.dto.PageStructureStats;
-import swyp.scholardot.document.util.ComplexityScoreCalculator;
 import swyp.scholardot.document.util.MathExpressionCounter;
 import swyp.scholardot.document.util.ReadingTimeCalculator;
 
@@ -26,15 +24,6 @@ public class DocumentStructureAnalysisService {
 
     private final docUnitsRepository docUnitsRepository;
     private final PdfTextExtractService pdfTextExtractService;
-
-    @Value("${scholardot.complexity.weight-math:4.0}")
-    private double complexityWeightMath;
-
-    @Value("${scholardot.complexity.weight-image:2.0}")
-    private double complexityWeightImage;
-
-    @Value("${scholardot.complexity.weight-length:0.015}")
-    private double complexityWeightLength;
 
     @Value("${scholardot.reading-time.chars-per-minute:900}")
     private double readingCharsPerMinute;
@@ -100,17 +89,6 @@ public class DocumentStructureAnalysisService {
                     .build());
         }
 
-        DocumentComplexityScore complexity = ComplexityScoreCalculator.compute(
-                mathTotal,
-                imageTotal,
-                paragraphTotal,
-                units.size(),
-                totalSourceChars,
-                complexityWeightMath,
-                complexityWeightImage,
-                complexityWeightLength
-        );
-
         int estimatedReadingMinutes = ReadingTimeCalculator.estimateMinutes(
                 totalSourceChars,
                 mathTotal,
@@ -128,7 +106,6 @@ public class DocumentStructureAnalysisService {
                 .imageCount(imageTotal)
                 .pages(pages)
                 .estimatedReadingMinutes(estimatedReadingMinutes)
-                .complexity(complexity)
                 .build();
     }
 }

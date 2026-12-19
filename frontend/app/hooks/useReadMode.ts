@@ -4,7 +4,7 @@ import { useCallback, useSyncExternalStore } from "react";
 import { getJSON, setJSON } from "@/lib/localStorage";
 
 /**
- * 읽기 모드
+ * 읽기 모드 (저장된 선택이 없으면 문장 쌍으로 시작)
  * - translation: 번역 중심 (한국어 번역만 이어서 표시)
  * - source: 원문 중심 (영어 원문만 이어서 표시)
  * - pair: 문장 쌍 (원문·번역을 문장마다 함께 표시)
@@ -12,7 +12,7 @@ import { getJSON, setJSON } from "@/lib/localStorage";
 export const READ_MODES = ["translation", "source", "pair"] as const;
 export type ReadMode = (typeof READ_MODES)[number];
 
-export const DEFAULT_READ_MODE: ReadMode = "translation";
+export const DEFAULT_READ_MODE: ReadMode = "pair";
 
 /** 문서별이 아니라 사용자 취향이므로 모든 문서가 공유하는 키를 쓴다. */
 const STORAGE_KEY = "scholardot-read:mode";

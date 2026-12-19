@@ -46,6 +46,10 @@ public class docUnitsEntity {
     @Column(name = "source_page")
     private Integer sourcePage;
 
+    /** 문서 전체 기준 0-based 문단 번호. 이 컬럼이 생기기 전에 처리한 문서는 null */
+    @Column(name = "paragraph_index")
+    private Integer paragraphIndex;
+
     @Column(columnDefinition = "TEXT", nullable = false)
     private String sourceText;
 
@@ -59,13 +63,14 @@ public class docUnitsEntity {
 
 
     @Builder
-    public docUnitsEntity(Long documentId, UnitType unitType, Integer orderInDoc, String sourceText, UnitStatus status, Integer sourcePage) {
+    public docUnitsEntity(Long documentId, UnitType unitType, Integer orderInDoc, String sourceText, UnitStatus status, Integer sourcePage, Integer paragraphIndex) {
         this.documentId = documentId;
         this.unitType = unitType;
         this.orderInDoc = orderInDoc;
         this.sourceText = sourceText;
         this.status = status;
         this.sourcePage = sourcePage != null ? sourcePage : 1;
+        this.paragraphIndex = paragraphIndex;
     }
 
     public void updateStatus(UnitStatus status) {

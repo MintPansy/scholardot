@@ -11,13 +11,6 @@ function formatInt(n: number): string {
   return new Intl.NumberFormat("ko-KR").format(Math.round(n));
 }
 
-function formatFixed(n: number, digits = 1): string {
-  return new Intl.NumberFormat("ko-KR", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  }).format(n);
-}
-
 /** 35 → "약 35분", 95 → "약 1시간 35분" */
 export function formatReadingTime(minutes: number): string {
   const m = Math.max(1, Math.round(minutes));
@@ -68,7 +61,6 @@ export default function DocumentAnalysisSummary({
     return null;
   }
 
-  const c = data.complexity;
   const minutes = data.estimatedReadingMinutes;
   const hasMinutes = typeof minutes === "number" && minutes > 0;
 
@@ -170,44 +162,6 @@ export default function DocumentAnalysisSummary({
                   ))}
                 </tbody>
               </table>
-            </div>
-          </div>
-        )}
-
-        {c != null && (
-          <div className={styles.complexityCard}>
-            <div className={styles.complexityMain}>
-              <span className={styles.complexityLabel}>
-                복잡도 점수 (v1){" "}
-                <span className={styles.referenceTag}>참고용</span>
-              </span>
-              <span className={styles.complexityScore}>{formatFixed(c.score, 2)}</span>
-            </div>
-            <div className={styles.complexityMeta}>
-              <span>
-                수식·이미지 수와 평균 문단 길이({formatFixed(c.averageParagraphLength, 1)}자)의
-                가중 합입니다. 난이도 판정이 아닙니다.
-              </span>
-            </div>
-            <div className={styles.complexityBreakdown}>
-              <div className={styles.breakdownItem}>
-                <span className={styles.breakdownLabel}>수식 항</span>
-                <span className={styles.breakdownVal}>
-                  {formatFixed(c.mathContribution, 2)}
-                </span>
-              </div>
-              <div className={styles.breakdownItem}>
-                <span className={styles.breakdownLabel}>이미지 항</span>
-                <span className={styles.breakdownVal}>
-                  {formatFixed(c.imageContribution, 2)}
-                </span>
-              </div>
-              <div className={styles.breakdownItem}>
-                <span className={styles.breakdownLabel}>길이 항</span>
-                <span className={styles.breakdownVal}>
-                  {formatFixed(c.lengthContribution, 2)}
-                </span>
-              </div>
             </div>
           </div>
         )}

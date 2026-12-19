@@ -26,10 +26,10 @@ ScholarDot의 백엔드는 업로드된 학술 PDF를 문장 단위로 구조화
 - `GET /api/v1/documents/{id}/translation-progress`: 진행 상태 조회
 - `GET /api/v1/documents/{id}/translation-pairs`: 병렬 읽기용 번역 쌍 제공
 
-### 2) Text Complexity/Structure API
+### 2) Structure Analysis API
 
 - `GET /api/v1/documents/{id}/structure-analysis`
-- 페이지/문단/문장 기반 구조 지표 반환
+- 페이지/문단/문장 기반 구조 지표와 예상 읽기 시간 반환
 
 ### 3) Note & Highlight API
 

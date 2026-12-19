@@ -127,7 +127,7 @@ sequenceDiagram
 | Method | 경로 | 설명 |
 |--------|------|------|
 | POST | `/api/v1/documents/{id}/process` | 번역 파이프라인 비동기 실행 |
-| GET | `/api/v1/documents/{id}/translation-pairs` | 원문·번역 문장 쌍 전체 조회 |
+| GET | `/api/v1/documents/{id}/translation-pairs` | 원문·번역 문장 쌍 전체 조회 (`sourcePage`, `paragraphIndex` 포함) |
 | GET | `/api/v1/documents/{id}/translation-progress` | 번역 진행률 (상태별 unit 수) |
 | GET | `/api/v1/documents/{id}/assets` | Figure/Table 캡션·페이지 + 본문 참조 연결 |
 | GET | `/api/v1/documents/translation-histories` | 내 번역 완료 문서 목록. 소유자는 JWT로 판단(`ownerId`는 구버전 호환용, 로그인 사용자와 다르면 403). `totalPages`가 비어 있는 기존 문서는 이 조회 때 한 번 계산해 저장 |
@@ -327,4 +327,4 @@ sequenceDiagram
 - 표/수식/다단 편집이 많은 PDF에서 파싱 정밀도 개선 필요
 - Figure/Table 캡션 추출·본문 참조 연결(v1) 도입 — 클릭 시 페이지 미리보기/원문 이동 UX는 후속
 - 번역 큐 처리 정책(우선순위, 배치, 재시도) 고도화 필요
-- 복잡도 지표 v2 설계 및 시각화 강화 예정
+- 복잡도 점수 v1 제거, 예상 읽기 시간으로 대체 (난이도는 LLM 학습 수준 판정으로 다룰 예정)
